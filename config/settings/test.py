@@ -1,8 +1,16 @@
 """Settings used by the test suite. Fast, self-contained, no external services."""
+import os
+import tempfile
+
 from .base import *  # noqa: F403
 
 DEBUG = False
 SECRET_KEY = "test-key-not-a-secret"
+
+# Never write uploads into the real media/ directory during tests (D-39). A shared
+# temp directory keeps runs isolated from the working tree without accumulating a new
+# folder on every settings import; Django creates it on first write.
+MEDIA_ROOT = os.path.join(tempfile.gettempdir(), "salaar-test-media")
 DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]  # speed only
 CELERY_TASK_ALWAYS_EAGER = True
