@@ -1,0 +1,17 @@
+[project]
+requires-python = ">=3.11"
+
+[tool.ruff]
+line-length = 110
+# The project must run on 3.11, which is what most machines have. Setting the target
+# here makes ruff reject syntax newer than the target — a PEP 695 generic slipped
+# through when this said py312 and broke every command on a 3.11 venv.
+target-version = "py311"
+exclude = ["migrations"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "DJ"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"config/settings/*" = ["F403", "F405"]

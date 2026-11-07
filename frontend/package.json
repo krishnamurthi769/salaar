@@ -1,0 +1,11 @@
+{
+  "name": "salaar-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "SALAAR chat interface — dependency-free static app",
+  "scripts": {
+    "serve": "python3 -m http.server 3000",
+    "check": "for f in assets/*.js; do node --check \"$f\" || exit 1; done && echo 'all scripts parse'"
+  }
+}

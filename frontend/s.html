@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A conversation on Salaar</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,500;1,9..144,400&family=Inter:wght@400;500&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#faf6ee; --ink:#191310; --ink-2:#4e453e; --dim:#96887c;
+    --terra:#C34B27; --rule:rgba(25,19,16,.12); --rule-2:rgba(25,19,16,.06);
+    --serif:"Fraunces",Georgia,serif; --sans:"Inter",system-ui,sans-serif;
+    --mono:"JetBrains Mono",ui-monospace,monospace;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{
+    background:var(--paper); color:var(--ink); font-family:var(--sans);
+    font-size:16px; line-height:1.7; -webkit-font-smoothing:antialiased;
+  }
+  .arch-bg{
+    position:fixed; left:50%; bottom:-14%; transform:translateX(-50%);
+    width:min(760px,92vw); opacity:.055; pointer-events:none; z-index:0;
+  }
+  .wrap{max-width:760px; margin:0 auto; padding:0 24px; position:relative; z-index:1}
+
+  header{border-bottom:1px solid var(--rule); padding:18px 0}
+  .bar{max-width:760px;margin:0 auto;padding:0 24px;display:flex;align-items:center;
+       justify-content:space-between;gap:16px}
+  .brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:inherit}
+  .brand .mark{
+    width:28px;height:28px;border-radius:8px;background:var(--ink);color:#fff;
+    display:grid;place-items:center;font-family:var(--serif);font-size:14px;font-weight:500;
+  }
+  .brand b{font-family:var(--serif);font-size:16px;font-weight:500;letter-spacing:-.01em}
+  .brand span{font-family:var(--mono);font-size:8px;letter-spacing:.18em;
+    text-transform:uppercase;color:var(--dim);display:block;margin-top:1px}
+  .badge{
+    font-family:var(--mono);font-size:9px;letter-spacing:.15em;text-transform:uppercase;
+    color:var(--terra);border:1px solid rgba(195,75,39,.35);border-radius:100px;
+    padding:5px 11px;
+  }
+
+  .intro{padding:44px 0 8px}
+  .kicker{font-family:var(--mono);font-size:9px;letter-spacing:.22em;text-transform:uppercase;
+          color:var(--dim);margin-bottom:14px}
+  h1{font-family:var(--serif);font-weight:300;letter-spacing:-.028em;font-size:clamp(26px,4vw,38px);
+     line-height:1.14;margin-bottom:10px}
+  .sub{color:var(--ink-2);font-size:14.5px;max-width:52ch}
+
+  .thread{padding:26px 0 60px}
+  .turn{padding:22px 0;border-bottom:1px solid var(--rule-2)}
+  .turn:last-child{border-bottom:0}
+  .who{
+    display:flex;align-items:center;gap:8px;margin-bottom:10px;
+    font-family:var(--mono);font-size:8.5px;letter-spacing:.16em;text-transform:uppercase;
+  }
+  .who .dot{width:6px;height:6px;border-radius:50%;background:var(--dim)}
+  .turn.user .who{color:var(--dim)}
+  .turn.assistant .who{color:var(--terra)}
+  .turn.assistant .who .dot{background:var(--terra)}
+  .body{font-size:15.5px;line-height:1.72;color:var(--ink-2)}
+  .turn.user .body{
+    font-family:var(--serif);font-size:18px;line-height:1.55;color:var(--ink);
+    letter-spacing:-.01em;
+  }
+  .body h1,.body h2,.body h3{
+    font-family:var(--serif);font-weight:500;color:var(--ink);letter-spacing:-.015em;
+    margin:18px 0 8px;font-size:16.5px;
+  }
+  .body h2{border-bottom:1px solid var(--rule);padding-bottom:4px}
+  .body p{margin:0 0 10px}
+  .body ul{margin:0 0 12px;padding-left:20px}
+  .body li{margin-bottom:5px}
+  .body strong{color:var(--ink);font-weight:500}
+  .body table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px}
+  .body th{text-align:left;font-family:var(--mono);font-size:8.5px;letter-spacing:.1em;
+    text-transform:uppercase;color:var(--dim);border-bottom:1px solid var(--terra);
+    padding:0 8px 6px}
+  .body td{padding:7px 8px;border-bottom:1px solid var(--rule-2);vertical-align:top}
+  .body code{font-family:var(--mono);font-size:.88em;background:rgba(0,0,0,.05);
+    padding:.1em .35em;border-radius:3px}
+
+  .state{padding:80px 0;text-align:center;color:var(--ink-2)}
+  .state h2{font-family:var(--serif);font-weight:300;font-size:24px;margin-bottom:10px;color:var(--ink)}
+  .state p{font-size:14.5px;max-width:40ch;margin:0 auto}
+
+  footer{border-top:1px solid var(--rule);padding:22px 0 40px}
+  .foot{max-width:760px;margin:0 auto;padding:0 24px;display:flex;justify-content:space-between;
+        gap:16px;flex-wrap:wrap;font-family:var(--mono);font-size:8.5px;
+        letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+  .foot a{color:var(--terra);text-decoration:none}
+</style>
+</head>
+<body>
+
+<svg class="arch-bg" viewBox="0 0 874 1120" fill="none" stroke="#C34B27" stroke-width="9">
+  <path d="M12 1110 L12 470 Q12 300 200 210 Q330 148 437 12 Q544 148 674 210 Q862 300 862 470 L862 1110"/>
+</svg>
+
+<header>
+  <div class="bar">
+    <a class="brand" href="/">
+      <span class="mark">S</span>
+      <span><b>Salaar</b><span>by Starto India</span></span>
+    </a>
+    <span class="badge">Shared · read only</span>
+  </div>
+</header>
+
+<main class="wrap" id="main">
+  <div class="state" id="state">
+    <h2>Opening…</h2>
+    <p>Fetching the conversation.</p>
+  </div>
+</main>
+
+<footer>
+  <div class="foot">
+    <span>Shared from Salaar</span>
+    <span><a href="/">Start your own →</a></span>
+  </div>
+</footer>
+
+<script type="module">
+  const cfg = () => window.SALAAR_CONFIG ?? { apiBase: "" };
+  const base = (cfg().apiBase || "").replace(/\/$/, "");
+  const main = document.getElementById("main");
+  const stateBox = document.getElementById("state");
+
+  /** The token is the last path segment: /s/<token> or /s.html?t=<token> */
+  function token() {
+    const fromQuery = new URLSearchParams(location.search).get("t");
+    if (fromQuery) return fromQuery;
+    const parts = location.pathname.split("/").filter(Boolean);
+    return parts[parts.length - 1] === "s.html" ? "" : (parts[parts.length - 1] || "");
+  }
+
+  function escapeHtml(value) {
+    return String(value ?? "").replace(/[&<>"']/g, (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  /** The same small markdown renderer the app uses — kept local so this page stands alone. */
+  function markdown(text) {
+    let out = escapeHtml(text);
+    out = out.replace(/```[\s\S]*?```/g, "");
+    out = out.replace(/^###\s+(.*)$/gm, "<h3>$1</h3>")
+             .replace(/^##\s+(.*)$/gm, "<h2>$1</h2>")
+             .replace(/^#\s+(.*)$/gm, "<h2>$1</h2>");
+    out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+             .replace(/(?<![*\w])\*([^*\n]+)\*(?![*\w])/g, "<em>$1</em>")
+             .replace(/`([^`]+)`/g, "<code>$1</code>");
+    out = out.replace(/^[-*]\s+(.*)$/gm, "<li>$1</li>");
+    out = out.replace(/(<li>[\s\S]*?<\/li>)(?!\s*<li>)/g, "<ul>$1</ul>");
+    const blocks = out.split(/\n{2,}/).map((block) => {
+      const b = block.trim();
+      if (!b) return "";
+      if (/^<(h\d|ul|table|li)/.test(b)) return b;
+      return `<p>${b.replace(/\n/g, " ")}</p>`;
+    });
+    return blocks.join("");
+  }
+
+  function showState(title, message) {
+    stateBox.innerHTML = `<h2>${escapeHtml(title)}</h2><p>${escapeHtml(message)}</p>`;
+  }
+
+  async function load() {
+    const id = token();
+    if (!id) { showState("No link", "This address is missing its share token."); return; }
+
+    let data;
+    try {
+      const response = await fetch(`${base}/v1/s/${encodeURIComponent(id)}`);
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        showState("This link is not available",
+          body.message || "It may have been revoked or expired.");
+        return;
+      }
+      data = await response.json();
+    } catch {
+      showState("Could not reach Salaar", "Check your connection and try again.");
+      return;
+    }
+
+    document.title = `${data.title || "A conversation"} · Salaar`;
+
+    const turns = (data.messages ?? []).map((m) => `
+      <article class="turn ${m.role === "user" ? "user" : "assistant"}">
+        <div class="who"><span class="dot"></span>${m.role === "user" ? "Asked" : "Salaar"}</div>
+        <div class="body">${markdown(m.content)}</div>
+      </article>`).join("");
+
+    main.innerHTML = `
+      <div class="intro">
+        <div class="kicker">A conversation on Salaar</div>
+        <h1>${escapeHtml(data.title || "Untitled")}</h1>
+        <p class="sub">Read only. Nothing here can be edited, and the person who shared it
+          chose to.</p>
+      </div>
+      <div class="thread">${turns}</div>`;
+  }
+
+  load();
+</script>
+</body>
+</html>

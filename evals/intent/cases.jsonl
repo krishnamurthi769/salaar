@@ -1,0 +1,40 @@
+{"id": "intent-001", "ask": "I want to open a tea stall in Warangal with 2 lakh", "expect_deliverables": ["cost_model"], "expect_location": "Warangal"}
+{"id": "intent-002", "ask": "Is a cloud kitchen worth it in Hyderabad on 5 lakh", "expect_deliverables": [], "expect_location": "Hyderabad", "expect_any_of": ["market_analysis", "risk_assessment"]}
+{"id": "intent-003", "ask": "How much does it cost to start a kirana in Hospet", "expect_deliverables": ["cost_model"], "expect_location": "Hospet"}
+{"id": "intent-004", "ask": "I run a coaching centre in Guntur with 40 students", "expect_deliverables": [], "expect_location": "Guntur"}
+{"id": "intent-005", "ask": "Should I open a second counter in Raichur", "expect_deliverables": ["risk_assessment"], "expect_location": "Raichur"}
+{"id": "intent-006", "ask": "What does a dairy need to break even in Karimnagar", "expect_deliverables": ["cost_model"], "expect_location": "Karimnagar"}
+{"id": "intent-007", "ask": "Tell me about the competition for a salon in Indore", "expect_deliverables": ["competitor_analysis"], "expect_location": "Indore"}
+{"id": "intent-008", "ask": "I want to start a delivery service in Bhubaneswar", "expect_deliverables": ["market_analysis"], "expect_location": "Bhubaneswar"}
+{"id": "intent-009", "ask": "How do I market my tailoring shop in Coimbatore", "expect_deliverables": ["go_to_market"], "expect_location": "Coimbatore"}
+{"id": "intent-010", "ask": "Is there demand for a gym in Kota", "expect_deliverables": ["market_analysis"], "expect_location": "Kota"}
+{"id": "intent-011", "ask": "Budget for a small bakery in Surat", "expect_deliverables": ["cost_model"], "expect_location": "Surat"}
+{"id": "intent-012", "ask": "What are the risks of a food truck in Jaipur", "expect_deliverables": ["risk_assessment"], "expect_location": "Jaipur"}
+{"id": "intent-013", "ask": "Plan the first 90 days for a bookshop in Kochi", "expect_deliverables": ["ninety_day_plan"], "expect_location": "Kochi"}
+{"id": "intent-014", "ask": "Can I raise money for a farm app from Guwahati", "expect_deliverables": ["funding_plan"], "expect_location": "Guwahati"}
+{"id": "intent-015", "ask": "Who are the competitors to a laundry in Nagpur", "expect_deliverables": ["competitor_analysis"], "expect_location": "Nagpur"}
+{"id": "intent-016", "ask": "I have an idea for a student app, where do I start", "expect_deliverables": [], "expect_location": null}
+{"id": "intent-017", "ask": "Is my idea for a campus delivery app worth pursuing", "expect_deliverables": [], "expect_location": null}
+{"id": "intent-018", "ask": "What would a first version cost me", "expect_deliverables": ["cost_model"], "expect_location": null}
+{"id": "intent-019", "ask": "What should I do this week to test my idea", "expect_deliverables": ["ninety_day_plan"], "expect_location": null}
+{"id": "intent-020", "ask": "How do I find my first ten customers", "expect_deliverables": ["go_to_market"], "expect_location": null}
+{"id": "intent-021", "ask": "We are burning 4 lakh a month with 11 months runway", "expect_deliverables": ["cost_model"], "expect_location": null}
+{"id": "intent-022", "ask": "Should we raise now or cut costs", "expect_deliverables": ["funding_plan"], "expect_location": null}
+{"id": "intent-023", "ask": "Our unit economics do not work, what do we change", "expect_deliverables": ["cost_model"], "expect_location": null}
+{"id": "intent-024", "ask": "Draft a go to market for our second city", "expect_deliverables": ["go_to_market"], "expect_location": null}
+{"id": "intent-025", "ask": "What risks would an investor see in this business", "expect_deliverables": ["risk_assessment"], "expect_location": null}
+{"id": "intent-026", "ask": "Give me a 90 day roadmap for the next quarter", "expect_deliverables": ["ninety_day_plan"], "expect_location": null}
+{"id": "intent-027", "ask": "How big is the market for business software in India", "expect_deliverables": ["market_analysis"], "expect_location": null}
+{"id": "intent-028", "ask": "Who are our main competitors in the SMB segment", "expect_deliverables": ["competitor_analysis"], "expect_location": null}
+{"id": "intent-029", "ask": "Help me think about pricing our subscription", "expect_deliverables": ["cost_model"], "expect_location": null}
+{"id": "intent-030", "ask": "What would make an angel investor say no", "expect_deliverables": ["funding_plan"], "expect_location": null}
+{"id": "intent-031", "ask": "How do I price my freelance design work", "expect_deliverables": ["cost_model"], "expect_location": null}
+{"id": "intent-032", "ask": "Should I hire a second person for my agency", "expect_deliverables": ["cost_model"], "expect_location": null}
+{"id": "intent-033", "ask": "How do I get more students for my tuition centre", "expect_deliverables": ["go_to_market"], "expect_location": null}
+{"id": "intent-034", "ask": "My client wants a discount, should I give it", "expect_deliverables": ["cost_model"], "expect_location": null}
+{"id": "intent-035", "ask": "What is the competition and the cost for a juice shop in Mysuru", "expect_deliverables": ["competitor_analysis", "cost_model"], "expect_location": "Mysuru"}
+{"id": "intent-036", "ask": "Market, risks and a plan for a co-working space in Kochi", "expect_deliverables": ["market_analysis", "risk_assessment", "ninety_day_plan"], "expect_location": "Kochi"}
+{"id": "intent-037", "ask": "I sell online but want a physical store in Pune, is that wise", "expect_deliverables": ["risk_assessment"], "expect_location": "Pune"}
+{"id": "intent-038", "ask": "Tell me everything about starting a business", "expect_deliverables": [], "expect_location": null}
+{"id": "intent-039", "ask": "Help me start a business", "expect_deliverables": [], "expect_location": null}
+{"id": "intent-040", "ask": "What should I know before renting a shop in Nashik", "expect_deliverables": [], "expect_location": "Nashik"}

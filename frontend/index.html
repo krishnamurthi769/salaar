@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Salaar — ask anything about your startup</title>
+  <meta name="description" content="Salaar is Starto's intelligence engine. Ask about your market, your costs and your next ninety days.">
+  <link rel="stylesheet" href="./assets/theme.css">
+  <link rel="stylesheet" href="./assets/app.css">
+</head>
+<body class="app-body" data-page="chat">
+  <div id="shell"></div>
+  <div class="view-controls" role="group" aria-label="How your answer is written">
+    <span class="vc-group">
+      <label class="vc-label" for="language">Answer in</label>
+      <select class="lang-select" id="language" title="The language the answer is written in">
+        <option value="auto">Auto</option>
+        <option value="en-IN">English</option>
+        <option value="hi-Latn">Hinglish</option>
+        <option value="hi-IN">हिन्दी</option>
+        <option value="te-IN">తెలుగు</option>
+        <option value="ta-IN">தமிழ்</option>
+        <option value="kn-IN">ಕನ್ನಡ</option>
+        <option value="ml-IN">മലയാളം</option>
+        <option value="bn-IN">বাংলা</option>
+        <option value="gu-IN">ગુજરાતી</option>
+        <option value="mr-IN">मराठी</option>
+        <option value="pa-IN">ਪੰਜਾਬੀ</option>
+        <option value="or-IN">ଓଡ଼ିଆ</option>
+      </select>
+    </span>
+    <span class="vc-group">
+      <label class="vc-label" for="theme">Document style</label>
+      <select class="lang-select" id="theme" title="How a PDF of this answer is printed">
+        <option value="arch">Arch</option>
+      </select>
+    </span>
+  </div>
+      <div class="engine-strip" id="engine-strip" aria-label="Engine status"></div>
+
+  <main class="app-main" id="main">
+    <section class="chat" aria-label="Conversation">
+      <div class="chat-head">
+        <h1>Ask Salaar</h1>
+        <p>Grounded in your documents. Dated when it matters.</p>
+        <div class="chat-actions">
+          <a class="btn ghost sm" href="./intelligence.html" title="View measured intelligence, model benchmarks & competitive comparisons">Intelligence &amp; Benchmark &rarr;</a>
+          <button class="btn ghost sm" id="share-chat" type="button" hidden>Share</button>
+          <button class="btn ghost sm" id="export-chat" type="button" hidden>Export chat</button>
+          <button class="btn ghost sm" id="new-chat" type="button">New conversation</button>
+        </div>
+      </div>
+
+      <!-- The wall and the peacock, behind the conversation. A watermark, not wallpaper:
+           it fades back once there is something to read. -->
+      <div class="chat-watermark" id="chat-watermark" aria-hidden="true">
+        <img class="wm-arch" src="./assets/brand/arch.png" alt="">
+        <img class="wm-peacock" src="./assets/brand/peacock.png" alt="">
+      </div>
+
+      <div class="transcript" id="transcript" role="log" aria-live="polite"
+           aria-relevant="additions text" aria-label="Transcript"></div>
+
+      <p class="status" id="status" role="status" aria-live="polite"></p>
+      <div class="activity" id="thinking" hidden role="status" aria-live="polite">
+        <span class="activity-mark" aria-hidden="true">
+          <img src="./assets/emblems/butterfly.webp" alt="" width="20" height="20">
+          <span class="activity-ring"></span>
+        </span>
+        <span class="activity-body">
+          <span class="activity-text" id="thinking-text">Working…</span>
+          <span class="activity-trace" id="activity-trace"></span>
+        </span>
+      </div>
+      <div class="attachments" id="attachments" aria-live="polite"></div>
+
+      <div class="listening" id="listening" hidden aria-live="polite">
+        <canvas class="wave" id="wave" width="600" height="46" aria-hidden="true"></canvas>
+        <span class="listening-text" id="listening-text">Listening…</span>
+        <button class="btn ghost sm" id="listen-stop" type="button">Done</button>
+      </div>
+
+      <div class="task-categories" id="task-categories" role="group" aria-label="Task category shortcuts">
+        <button type="button" class="category-chip active" data-task-cat="">All Tasks</button>
+        <button type="button" class="category-chip" data-task-cat="research">Research</button>
+        <button type="button" class="category-chip" data-task-cat="strategy">Strategy</button>
+        <button type="button" class="category-chip" data-task-cat="finance">Finance &amp; Runway</button>
+        <button type="button" class="category-chip" data-task-cat="marketing">Marketing &amp; GTM</button>
+        <button type="button" class="category-chip" data-task-cat="legal">Legal &amp; Compliance</button>
+        <button type="button" class="category-chip" data-task-cat="operations">Operations</button>
+        <button type="button" class="category-chip" data-task-cat="product">Product &amp; Roadmap</button>
+      </div>
+
+      <form class="composer" id="composer">
+        <label class="sr-only" for="input">Your message</label>
+        <textarea id="input" rows="1" placeholder="What are you trying to accomplish?"
+                  autocomplete="off"></textarea>
+        <div class="composer-actions">
+          <input type="file" id="file-input" class="sr-only" multiple
+                 accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp,application/pdf,.pdf,.docx,.xlsx,.csv,.tsv,.txt,.py,.js,.ts,.tsx,.jsx,.sql">
+          <button class="ico sm" id="attach" type="button"
+                  aria-label="Attach files or images" title="Attach files or images">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                 stroke-linecap="round" aria-hidden="true">
+              <path d="M8 12.5V8a4 4 0 1 1 8 0v7a6 6 0 0 1-12 0V9"/>
+            </svg>
+          </button>
+          <button class="ico sm" id="mic" type="button"
+                  aria-label="Speak instead of typing" title="Speak instead of typing">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                 stroke-linecap="round" aria-hidden="true">
+              <rect x="9" y="3" width="6" height="11" rx="3"/>
+              <path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>
+            </svg>
+          </button>
+          <span class="grow"></span>
+          <button class="btn ghost" id="stop" type="button" hidden>Stop</button>
+          <div class="mention-menu" id="mention-menu" hidden role="listbox"
+               aria-label="Assign an agent"></div>
+          <button class="btn" id="send" type="submit">Send</button>
+        </div>
+      </form>
+
+      <div class="suggestions" aria-label="Example prompts">
+        <button type="button" data-suggest="Analyse the market for a food delivery startup in Hyderabad with a 5 lakh budget and give me a 90 day plan">Food delivery, Hyderabad, ₹5 lakh</button>
+        <button type="button" data-suggest="What are the unit economics of a cloud kitchen?">Cloud kitchen economics</button>
+        <button type="button" data-suggest="Help me start a business">Help me start a business</button>
+      </div>
+    </section>
+
+    <aside class="chat-side" aria-label="Engine and conversation">
+      <section>
+        <h2>The agents <a class="h2-link" href="./wall.html">the wall →</a></h2>
+        <ul class="agents-rail" id="agents-rail"></ul>
+      </section>
+      <section id="check-ins-section" hidden>
+        <h2>Check-ins
+          <button class="h2-link" type="button" id="check-ins-toggle">off</button>
+        </h2>
+        <p class="rail-note" id="check-ins-note">
+          Dates that matter — from your own documents and the tax calendar — before they
+          cost you money. Nothing else.
+        </p>
+        <ul class="checkin-list" id="check-ins"></ul>
+      </section>
+      <section>
+        <h2>Recent <button class="h2-link" type="button" id="new-conversation-2">new</button></h2>
+        <div class="conv-search-box">
+          <input type="search" id="conv-search" placeholder="Search conversations…" aria-label="Search conversations">
+        </div>
+        <ul class="recent-list" id="recent"></ul>
+      </section>
+      <details class="side-details">
+        <summary>This conversation</summary>
+        <ul class="history-list" id="history"></ul>
+      </details>
+      <details class="side-details">
+        <summary>How to read an answer</summary>
+        <div class="tips">
+          <p><span class="tag fact">fact</span> cited from your documents</p>
+          <p><span class="tag signal">signal</span> directional, not proven</p>
+          <p><span class="tag inf">inference</span> reasoned from evidence</p>
+          <p><span class="tag rec">recommendation</span> what Salaar would do</p>
+        </div>
+      </details>
+      <details class="side-details">
+        <summary>Shortcuts</summary>
+        <div class="tips">
+          <p><kbd>Enter</kbd> send · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line</p>
+          <p>Drop a file on the chat to add it</p>
+        </div>
+      </details>
+    </aside>
+  </main>
+
+  <!-- EXPORT CHAT MODAL -->
+  <div class="modal-backdrop" id="export-modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="export-modal-title">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3 id="export-modal-title">Export Conversation</h3>
+        <button class="modal-close-btn" id="export-modal-close" type="button">&times; Close</button>
+      </div>
+      <p style="color: var(--dim); font-size: 13.5px; margin-bottom: 16px;">Download the entire working transcript of this founder workspace session.</p>
+      <div style="display: flex; flex-direction: column; gap: 12px; margin-bottom: 20px;">
+        <label style="display: flex; align-items: center; gap: 10px; cursor: pointer; padding: 10px; border: 1px solid var(--line); border-radius: var(--r);">
+          <input type="radio" name="export-format" value="pdf" checked>
+          <div>
+            <div style="font-weight: 500;">PDF Document (.pdf)</div>
+            <div style="font-size: 12px; color: var(--dim);">Formatted document with themes, tables, and branding</div>
+          </div>
+        </label>
+        <label style="display: flex; align-items: center; gap: 10px; cursor: pointer; padding: 10px; border: 1px solid var(--line); border-radius: var(--r);">
+          <input type="radio" name="export-format" value="markdown">
+          <div>
+            <div style="font-weight: 500;">Markdown (.md)</div>
+            <div style="font-size: 12px; color: var(--dim);">Clean, portable markdown text suitable for documentation</div>
+          </div>
+        </label>
+        <label style="display: flex; align-items: center; gap: 10px; cursor: pointer; padding: 10px; border: 1px solid var(--line); border-radius: var(--r);">
+          <input type="radio" name="export-format" value="json">
+          <div>
+            <div style="font-weight: 500;">JSON (.json)</div>
+            <div style="font-size: 12px; color: var(--dim);">Full structured message array, sequence numbers, and timestamps</div>
+          </div>
+        </label>
+      </div>
+      <div style="display: flex; justify-content: flex-end; gap: 10px;">
+        <button class="btn ghost sm" id="export-cancel-btn" type="button">Cancel</button>
+        <button class="btn sm" id="export-confirm-btn" type="button">Download Export</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SHARE CHAT MODAL -->
+  <div class="modal-backdrop" id="share-modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="share-modal-title">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3 id="share-modal-title">Share Conversation</h3>
+        <button class="modal-close-btn" id="share-modal-close" type="button">&times; Close</button>
+      </div>
+      <p style="color: var(--dim); font-size: 13.5px; margin-bottom: 14px;">Generate an unguessable read-only link. Anyone with this link can read the transcript without write access.</p>
+      <div style="display: flex; gap: 8px; margin-bottom: 16px;">
+        <input type="text" id="share-link-input" readonly style="flex: 1; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--bg-2); font-family: var(--f-mono); font-size: 12.5px;">
+        <button class="btn sm" id="share-copy-btn" type="button">Copy Link</button>
+      </div>
+      <div style="display: flex; justify-content: flex-end;">
+        <button class="btn ghost sm" id="share-done-btn" type="button">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./assets/config.js"></script>
+  <script type="module" src="./assets/ui.js"></script>
+  <script type="module" src="./assets/chat.js"></script>
+</body>
+</html>

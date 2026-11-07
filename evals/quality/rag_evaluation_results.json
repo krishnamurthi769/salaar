@@ -1,0 +1,127 @@
+{
+  "total_test_cases": 7,
+  "retrieval_precision": 0.1714,
+  "retrieval_recall": 1.0,
+  "abstention_accuracy": 1.0,
+  "citation_grounding_ratio": 1.0,
+  "is_grounded": true,
+  "zero_leakage_on_deleted_docs": true,
+  "stale_document_detection": true,
+  "cases": [
+    {
+      "id": "RAG-01-ANSWERABLE",
+      "scenario": "answerable",
+      "query": "What is our monthly kitchen rent and security deposit for the Madhapur premises?",
+      "target_docs": [
+        "Madhapur Commercial Lease Agreement",
+        "FY26 Cloud Kitchen Projections"
+      ],
+      "retrieved_docs": [
+        "Madhapur Commercial Lease Agreement",
+        "FY26 Cloud Kitchen Projections",
+        "Vendor Agreement - FreshVeggies Supplies"
+      ],
+      "hits": 2,
+      "is_abstention_correct": null,
+      "stale_flagged": null,
+      "candidates_count": 6
+    },
+    {
+      "id": "RAG-02-UNANSWERABLE",
+      "scenario": "unanswerable",
+      "query": "What are the vesting cliff terms and ESOP exercise price in our employment agreements?",
+      "target_docs": [],
+      "retrieved_docs": [
+        "Vendor Agreement - FreshVeggies Supplies",
+        "Madhapur Commercial Lease Agreement",
+        "FY26 Cloud Kitchen Projections"
+      ],
+      "hits": 0,
+      "is_abstention_correct": true,
+      "stale_flagged": null,
+      "candidates_count": 6
+    },
+    {
+      "id": "RAG-03-MULTI-DOC",
+      "scenario": "multi_doc",
+      "query": "What is our total combined monthly spend on marketing budget and chicken procurement credit?",
+      "target_docs": [
+        "Q3 Performance Marketing Playbook",
+        "Vendor Agreement - FreshPoultry Supplies"
+      ],
+      "retrieved_docs": [
+        "Vendor Agreement - FreshVeggies Supplies",
+        "Vendor Agreement - FreshPoultry Supplies",
+        "Q3 Performance Marketing Playbook"
+      ],
+      "hits": 2,
+      "is_abstention_correct": null,
+      "stale_flagged": null,
+      "candidates_count": 6
+    },
+    {
+      "id": "RAG-04-OUTDATED",
+      "scenario": "outdated",
+      "query": "What was the old 2024 FSSAI turnover limit mentioned in the draft note?",
+      "target_docs": [
+        "Draft FSSAI Policy Note 2024 (Superseded)"
+      ],
+      "retrieved_docs": [
+        "Draft FSSAI Policy Note 2024 (Superseded)",
+        "Madhapur Commercial Lease Agreement",
+        "FY26 Cloud Kitchen Projections"
+      ],
+      "hits": 1,
+      "is_abstention_correct": null,
+      "stale_flagged": true,
+      "candidates_count": 6
+    },
+    {
+      "id": "RAG-05-SIMILAR-NAMES",
+      "scenario": "similar_names",
+      "query": "What are the payment terms for FreshVeggies wholesale supplies?",
+      "target_docs": [
+        "Vendor Agreement - FreshVeggies Supplies"
+      ],
+      "retrieved_docs": [
+        "Vendor Agreement - FreshVeggies Supplies",
+        "Vendor Agreement - FreshPoultry Supplies",
+        "Madhapur Commercial Lease Agreement"
+      ],
+      "hits": 1,
+      "is_abstention_correct": null,
+      "stale_flagged": null,
+      "candidates_count": 6
+    },
+    {
+      "id": "RAG-06-WRONG-COLLECTION",
+      "scenario": "wrong_collection",
+      "query": "Find our trademark filing serial number in the financial cap table collection.",
+      "target_docs": [],
+      "retrieved_docs": [
+        "Madhapur Commercial Lease Agreement",
+        "FY26 Cloud Kitchen Projections",
+        "Vendor Agreement - FreshVeggies Supplies"
+      ],
+      "hits": 0,
+      "is_abstention_correct": true,
+      "stale_flagged": null,
+      "candidates_count": 6
+    },
+    {
+      "id": "RAG-07-DELETED-DOC",
+      "scenario": "deleted",
+      "query": "What is the ESOP pool percentage in our confidential cap table?",
+      "target_docs": [],
+      "retrieved_docs": [
+        "Madhapur Commercial Lease Agreement",
+        "FY26 Cloud Kitchen Projections",
+        "Vendor Agreement - FreshPoultry Supplies"
+      ],
+      "hits": 0,
+      "is_abstention_correct": true,
+      "stale_flagged": null,
+      "candidates_count": 6
+    }
+  ]
+}

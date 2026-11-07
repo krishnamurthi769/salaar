@@ -1,0 +1,27 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+*.sqlite3
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+staticfiles/
+media/
+
+# Environment files hold secrets. Only the template is tracked.
+.env.*
+!.env.example
+
+# Database side files
+*.sqlite3-*
+
+# Dependencies
+node_modules/
+
+# Screenshots may show account data. Preserved in the external recovery backup.
+browser_verification/

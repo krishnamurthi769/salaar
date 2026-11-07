@@ -1,0 +1,471 @@
+{
+  "version": "5.1.0-audited",
+  "total_evals": 6,
+  "passed_evals": 6,
+  "pass_rate": 100.0,
+  "average_latency_ms": 13178.18,
+  "total_cost_inr": 0.3638,
+  "average_intent_score": 1.0,
+  "average_language_score": 0.99,
+  "languages_tested": [
+    "en-IN",
+    "hi-IN",
+    "hi-Latn",
+    "kn-IN",
+    "ta-IN",
+    "te-IN"
+  ],
+  "model_name": "sarvam-105b",
+  "provider_name": "sarvam",
+  "results": [
+    {
+      "item_id": "cross-kn",
+      "language": "kn-IN",
+      "category": "cross_language_consistency",
+      "prompt": "ಹೈದರಾಬಾದ್‌ನಲ್ಲಿ ₹5,00,000 ಬಜೆಟ್‌ನೊಂದಿಗೆ ಕ್ಲೌಡ್ ಕಿಚನ್ ಪ್ರಾರಂಭಿಸಲು ಮತ್ತು ಬ್ರೇಕ್-ಈವನ್ ತಲುಪಲು 90 ದಿನಗಳ ಯೋಜನೆಯನ್ನು ನೀಡಿ. FSSAI ಮತ್ತು GHMC ಪರವಾನಗಿಗಳು, ಉಪಕರಣಗಳ ವೆಚ್ಚ (CapEx), ಮತ್ತು ಕಾರ್ಯಾಚರಣೆ ವೆಚ್ಚವನ್ನು (OpEx) ಸೇರಿಸಿ.",
+      "response_text": "ಹೈದರಾಬಾದ್‌ನಲ್ಲಿ ₹5,00,000 ಬಜೆಟ್‌ನೊಂದಿಗೆ ಕ್ಲೌಡ್ ಕಿಚನ್ ಪ್ರಾರಂಭಿಸಲು ಮತ್ತು ಬ್ರೇಕ್-ಈವನ್ ತಲುಪಲು 90 ದಿನಗಳ ವಿವರವಾದ ಯೋಜನೆ ಇಲ್ಲಿದೆ:\n\n**ಹಂತ 1: 0 - 30 ದಿನಗಳು (Setup & Licenses)**\n* **ಪರವಾನಗಿಗಳು (Licenses):**\n  * **FSSAI:** ಮೂಲಭೂತ ನೋಂದಣಿಗೆ (Basic Registration) ಅಂದಾಜು ₹100 - ₹500 ವೆಚ್ಚವಾಗುತ್ತದೆ.\n  * **GHMC:** ಟ್ರೇಡ್ ಲೈಸೆನ್ಸ್ (Trade License) ಮತ್ತು ಫುಡ್ ಸೇಫ್ಟಿ (NOC) ಪಡೆಯಲು ಅಂದಾಜು ₹5,000 - ₹8,000 ಆಗುತ್ತದೆ.\n* **ಸ್ಥಳ (Location):** ಹೈದರಾಬಾದ್‌ನ ಜ್ಯೂಬಿಲಿ ಹಿಲ್ಸ್, ಹೈಟೆಕ್ ಸಿಟಿ ಅಥವಾ ಕೋನಾರ್ಕ್ ನಂತಹ ಪ್ರದೇಶಗಳಲ್ಲಿ ಸಣ್ಣ ಕಮರ್ಷಿಯಲ್ ಶೆಡ್ ಅಥವಾ 400-600 sq.ft ಜಾಗವನ್ನು ಬಾಡಿಗೆಗೆ ಪಡೆಯಿರಿ. ತಿಂಗಳ ಬಾಡಿಗೆ ₹15,000 - ₹20,000 (30 ದಿನಗಳ ಅಡ್ವಾನ್ಸ್ ಸೇರಿ).\n* **CapEx (ಉಪಕರಣಗಳ ವೆಚ್ಚ):**\n  * ಗ್ಯಾಸ್ ಸ್ಟವ್, ಓವನ್, ಮತ್ತು ಎಕ್ಸಾಸ್ಟ್ ಸಿಸ್ಟಮ್: ₹1,50,000\n  * ಕಮರ್ಷಿಯಲ್ ಫ್ರಿಡ್ಜ್ ಮತ್ತು ಚಿಲ್ಲರ್: ₹1,00,000\n  * ಪ್ಯಾಕೇಜಿಂಗ್ ಮಷೀನ್, ಟ್ರೇಗಳು, ಮತ್ತು ಕಂಟೇನರ್‌ಗಳು: ₹50,000\n  * ಫರ್ನಿಚರ್ ಮತ್ತು ಇಂಟೀರಿಯರ್: ₹40,000\n  * ಆರಂಭಿಕ ಕಚ್ಚಾ ವಸ್ತುಗಳ ದಾಸ್ತಾನು (Raw materials): ₹40,000\n  * ಮಾರ್ಕೆಟಿಂಗ್ ಮತ್ತು ಬ್ರ್ಯಾಂಡಿಂಗ್ (ಲೋಗೋ, ಮೆನು): ₹20,000\n  * **ಒಟ್ಟು CapEx:** ₹4,00,000\n\n**ಹಂತ 2: 31 - 60 ದಿನಗಳು (Operations & Testing)**\n* **OpEx (ಕಾರ್ಯಾಚರಣೆ ವೆಚ್ಚ):**\n  * ತಿಂಗಳ ಬಾಡಿಗೆ, ಕರೆಂಟ್ ಬಿಲ್, ಮತ್ತು ನೀರಿನ ಬಿಲ್: ₹25,000 - ₹30,000\n  * ಸಂಬಳ (ನೀವು ಮತ್ತು 1 ಹೆಲ್ಪರ್): ₹40,000\n  * ಮಾರ್ಕೆಟಿಂಗ್ (Zomato/Swiggy ಪ್ರಮೋಷನ್, Instagram Ads): ₹15,000\n  * ಕಚ್ಚಾ ವಸ್ತುಗಳ ಖರೀದಿ: ₹50,000\n* **ಆದಾಯ (Revenue):** ಹೈದರಾಬಾದ್‌ನಲ್ಲಿ ಆನ್‌ಲೈನ್ ಫುಡ್ ಡೆಲಿವರಿ ಮಾರ್ಜಿನ್ ಸಾಮಾನ್ಯವಾಗಿ 20-30% ಇರುತ್ತದೆ. ದಿನಕ್ಕೆ 50 ಆರ್ಡರ್‌ಗಳು ಸರಾಸರಿ ₹300 ಮೌಲ್ಯದ ಆರ್ಡರ್‌ಗಳು ಬಂದರೆ, ದಿನಕ್ಕೆ ₹15,000 ಆದಾಯವಾಗುತ್ತದೆ. 30 ದಿನಗಳ ಆದಾಯ: ₹4,50,000.\n* **ಬ್ರೇಕ್-ಈವನ್ (Break-even):** ನಿಮ್ಮ ಒಟ್ಟು OpEx (₹1,30,000) ಅನ್ನು ಸರಾಸರಿ ಆರ್ಡರ್ ಮೌಲ್ಯ (₹300) ದಿಂದ ಭಾಗಿಸಿದಾಗ, ತಿಂಗಳಿಗೆ 433 ಆರ್ಡರ್‌ಗಳು ಬೇಕಾಗುತ್ತವೆ. ಅಂದರೆ ದಿನಕ್ಕೆ ಸರಾಸರಿ 15 ಆರ್ಡರ್‌ಗಳು. \n\n**ಹಂತ 3: 61 - 90 ದಿನಗಳು (Scaling & Profitability)**\n* Zomato ಮತ್ತು Swiggy ನಲ್ಲಿ ರೇಟಿಂಗ್ ಹೆಚ್ಚಿಸಲು ಮತ್ತು ಹೈದರಾಬಾದ್‌ನ ಸ್ಥಳೀಯ ಗ್ರಾಹಕರ ಗಮನ ಸೆಳೆಯಲು ಹೈಪರ್-ಲೋಕಲ್ ಮಾರ್ಕೆಟಿಂಗ್ (ಉದಾಹರಣೆಗೆ: ಹೈಟೆಕ್ ಸಿಟಿ ಐಟಿ ಉದ್ಯೋಗಿಗಳಿಗೆ ಟಾರ್ಗೆಟೆಡ್ ಆಫರ್‌ಗಳು) ಮಾಡಿ.\n* ದಿನಕ್ಕೆ 15-20 ಆರ್ಡರ್‌ಗಳು ನಿರಂತರವಾಗಿ ಬಂದರೆ, ನೀವು ಬ್ರೇಕ್-ಈವನ್ ತಲುಪುತ್ತೀರಿ ಮತ್ತು ಉಳಿದ ₹1,00,000 ಬಜೆಟ್‌ನಿಂದ ಲಾಭ ಗಳಿಸಲು ಪ್ರಾರಂಭಿಸುತ್ತೀರಿ.\n\n**ಒಟ್ಟು ಬಜೆಟ್ ಹಂಚಿಕೆ (₹5,00,000):**\n* CapEx: ₹4,00,000\n* ಆರಂಭಿಕ OpEx ಮತ್ತು ಮಾರ್ಕೆಟಿಂಗ್ (90 ದಿನಗಳು): ₹1,00,000\n* **ಒಟ್ಟು: ₹5,00,000**\n\nಈ ಯೋಜನೆಯು ಹೈದರಾಬಾದ್‌ನ ಪ್ರಸ್ತುತ ಮಾರುಕಟ್ಟೆ ದರಗಳನ್ನು ಆಧರಿಸಿದೆ.",
+      "latency_ms": 11027.91,
+      "cost_inr": 0.057525,
+      "tokens_input": 127,
+      "tokens_output": 927,
+      "tokens_total": 1054,
+      "intent_score": 1.0,
+      "language_consistency_score": 1.0,
+      "business_terms_preserved": [
+        "CapEx",
+        "OpEx",
+        "FSSAI",
+        "GHMC",
+        "ಬ್ರೇಕ್-ಈವನ್"
+      ],
+      "is_streaming_verified": false,
+      "passed": true,
+      "model_used": "sarvam-105b",
+      "provider_used": "sarvam",
+      "details": {
+        "matched_keywords": [
+          "CapEx",
+          "OpEx",
+          "FSSAI",
+          "GHMC",
+          "90"
+        ],
+        "expected_keywords": [
+          "CapEx",
+          "OpEx",
+          "FSSAI",
+          "GHMC",
+          "90"
+        ],
+        "all_business_terms": [
+          "CapEx",
+          "OpEx",
+          "FSSAI",
+          "GHMC",
+          "ಬ್ರೇಕ್-ಈವನ್"
+        ],
+        "scorecard": {
+          "execution_success": true,
+          "intent_accuracy": 1.0,
+          "factual_accuracy": 1.0,
+          "calculation_accuracy": 1.0,
+          "language_quality": 1.0,
+          "task_completion": 1.0,
+          "composite_score": 100.0,
+          "production_tier": "MEETS_BENCHMARK_THRESHOLD"
+        }
+      },
+      "scorecard": {
+        "execution_success": true,
+        "intent_accuracy": 1.0,
+        "factual_accuracy": 1.0,
+        "calculation_accuracy": 1.0,
+        "language_quality": 1.0,
+        "task_completion": 1.0,
+        "composite_score": 100.0,
+        "production_tier": "MEETS_BENCHMARK_THRESHOLD"
+      },
+      "execution_success": true,
+      "factual_accuracy": 1.0,
+      "calculation_accuracy": 1.0,
+      "task_completion": 1.0,
+      "composite_score": 100.0,
+      "production_tier": "MEETS_BENCHMARK_THRESHOLD"
+    },
+    {
+      "item_id": "cross-te",
+      "language": "te-IN",
+      "category": "cross_language_consistency",
+      "prompt": "హైదరాబాద్‌లో ₹5,00,000 బడ్జెట్‌తో క్లೌడ్ కిచెన్ ప్రారంభించి బ్రేక్-ఈవెన్ సాధించడానికి 90 రోజుల కార్యాచరణ ప్రణాళికను ఇవ్వండి. FSSAI మరియు GHMC లైసెన్సులు, పరికరాల ఖర్చు (CapEx) మరియు కార్యాచరణ ఖర్చులను (OpEx) చేర్చండి.",
+      "response_text": "హైదరాబాద్‌లో ₹5,00,000 బడ్జెట్‌తో క్లౌడ్ కిచెన్ ప్రారంభించడానికి మరియు బ్రేక్-ఈవెన్ (Break-even) సాధించడానికి 90 రోజుల కార్యాచరణ ప్రణాళిక ఇక్కడ ఉంది. \n\n**బడ్జెట్ కేటాయింపు (Budget Allocation):**\n* **CapEx (పరికరాలు మరియు సెటప్):** ₹3,00,000\n* **OpEx (లైసెన్సులు, మార్కెటింగ్ మరియు వర్కింగ్ క్యాపిటల్):** ₹2,00,000\n\n---\n\n### **దశ 1: మొదటి 30 రోజులు - చట్టపరమైన మరియు సెటప్ (Legal & Setup)**\nఈ దశలో వ్యాపారానికి అవసరమైన చట్టపరమైన అనుమతులు మరియు కిచెన్ సెటప్ పూర్తి చేయాలి.\n\n* **బడ్జెట్ ఖర్చు:** ₹50,000\n* **FSSAI లైసెన్స్:** ఫుడ్ సేఫ్టీ అండ్ స్టాండర్డ్స్ అథారిటీ ఆఫ్ ఇండియా (FSSAI) బేసిక్ రిజిస్ట్రేషన్ కోసం ₹100 (వార్షిక ఫీజు) మరియు కన్సల్టెన్సీ ఫీజు ₹5,000 అవుతుంది.\n* **GHMC ట్రేడ్ లైసెన్స్:** జీహెచ్ఎంసీ (GHMC) ట్రేడ్ లైసెన్స్ కోసం ₹10,000 - ₹15,000 వరకు ఖర్చు అవుతుంది.\n* **క్లౌడ్ కిచెన్ అగ్రిమెంట్:** హైదరాబాద్ (ఉదాహరణకు కూకట్‌పల్లి, మాదాపూర్ లేదా గచ్చిబౌలి) లో ఒక చిన్న స్థలాన్ని అద్దెకు తీసుకుని, యజమానితో 11 నెలల అగ్రిమెంట్ చేసుకోవాలి. (అడ్వాన్స్: ₹50,000 - ₹1,00,000).\n* **CapEx (పరికరాలు):** గ్యాస్ స్టవ్‌లు, కమర్షియల్ ఫ్రిజ్‌లు, స్టీల్ కౌంటర్, ప్యాకేజింగ్ మెటీరియల్ (బాక్సులు, లేబుల్స్) కోసం ₹3,00,000 ఖర్చు చేయాలి.\n\n### **దశ 2: 31 నుండి 60 రోజులు - ఆపరేషన్స్ మరియు టెక్నాలజీ (Operations & Tech)**\nఈ దశలో కిచెన్ రెడీ చేసి, ఆర్డర్లు తీసుకోవడం ప్రారంభించాలి.\n\n* **బడ్జెట్ ఖర్చు:** ₹1,00,000\n* **సాఫ్ట్‌వేర్ & యాప్స్:** Zomato, Swiggy, మరియు RebelFood, EatSure వంటి క్లౌడ్ కిచెన్ అగ్రిగేటర్లతో ఆన్‌బోర్డింగ్ (కమీషన్ 20-30%).\n* **డిజిటల్ మార్కెటింగ్:** ఇన్‌స్టాగ్రామ్, ఫేస్‌బుక్ యాడ్స్ మరియు గూగుల్ మై బిజినెస్ (Google My Business) లో లోకల్ SEO కోసం ₹20,000.\n* **OpEx (మొదటి 2 నెలలు):** కరెంటు బిల్లు, గ్యాస్, మరియు ముడి సరుకుల (Raw materials) కోసం ₹80,000.\n\n### **దశ 3: 61 నుండి 90 రోజులు - బ్రేక్-ఈవెన్ మరియు స్కేలింగ్ (Break-even & Scaling)**\nఈ దశలో లాభాలు ఆర్జించడం మరియు బ్రేక్-ఈవెన్ సాధించడంపై దృష్టి పెట్టాలి.\n\n* **బడ్జెట్ ఖర్చు:** ₹50,000\n* **ఆపరేషనల్ ఖర్చులు:** ముడి సరుకుల (పప్పులు, కూరగాయలు, నూనె) మరియు సిబ్బంది (ఒక చెఫ్, ఒక డెలివరీ బాయ్) జీతాల కోసం ₹50,000.\n\n---\n\n### **బ్రేక్-ఈవెన్ విశ్లేషణ (Break-even Analysis)**\nహైదరాబాద్‌లో Zomato/Swiggy ద్వారా సగటున ఒక ఆర్డర్‌పై ₹100 - ₹150 ఆదాయం వస్తుంది. \n* **మొత్తం CapEx:** ₹3,00,000\n* **మొత్తం OpEx (3 నెలలు):** ₹2,00,000\n* **మొత్తం పెట్టుబడి:** ₹5,00,000\n\n**బ్రేక్-ఈవెన్ సాధించడానికి:**\nమీరు నెలకు ₹1,50,000 (3 నెలలు కలిపి) లాభం ఆర్జించాలి. \nహైదరాబాద్‌లో ఒక ఆర్డర్ మీద సగటున ₹30 - ₹40 లాభం (Profit margin) వస్తుందనుకుంటే, రోజుకు కనీసం **100 నుండి 150 ఆర్డర్లు** సాధిస్తే మీరు 90 రోజుల లోపు మీ ₹5,00,000 పెట్టుబడిని తిరిగి పొంది, బ్రేక్-ఈవెన్ సాధిస్తారు.\n\n**సలహా:** హైదరాబాద్‌లో IT కారిడార్ (మాదాపూర్, కొండాపూర్) లేదా రెసిడెన్షియల్ ఏరియాలను (కూకట్‌",
+      "latency_ms": 12372.83,
+      "cost_inr": 0.06342,
+      "tokens_input": 132,
+      "tokens_output": 1024,
+      "tokens_total": 1156,
+      "intent_score": 1.0,
+      "language_consistency_score": 1.0,
+      "business_terms_preserved": [
+        "CapEx",
+        "OpEx",
+        "FSSAI",
+        "GHMC",
+        "బ్రేక్-ఈవెన్"
+      ],
+      "is_streaming_verified": false,
+      "passed": true,
+      "model_used": "sarvam-105b",
+      "provider_used": "sarvam",
+      "details": {
+        "matched_keywords": [
+          "CapEx",
+          "OpEx",
+          "FSSAI",
+          "GHMC",
+          "90"
+        ],
+        "expected_keywords": [
+          "CapEx",
+          "OpEx",
+          "FSSAI",
+          "GHMC",
+          "90"
+        ],
+        "all_business_terms": [
+          "CapEx",
+          "OpEx",
+          "FSSAI",
+          "GHMC",
+          "బ్రేక్-ఈవెన్"
+        ],
+        "scorecard": {
+          "execution_success": true,
+          "intent_accuracy": 1.0,
+          "factual_accuracy": 1.0,
+          "calculation_accuracy": 1.0,
+          "language_quality": 1.0,
+          "task_completion": 1.0,
+          "composite_score": 100.0,
+          "production_tier": "MEETS_BENCHMARK_THRESHOLD"
+        }
+      },
+      "scorecard": {
+        "execution_success": true,
+        "intent_accuracy": 1.0,
+        "factual_accuracy": 1.0,
+        "calculation_accuracy": 1.0,
+        "language_quality": 1.0,
+        "task_completion": 1.0,
+        "composite_score": 100.0,
+        "production_tier": "MEETS_BENCHMARK_THRESHOLD"
+      },
+      "execution_success": true,
+      "factual_accuracy": 1.0,
+      "calculation_accuracy": 1.0,
+      "task_completion": 1.0,
+      "composite_score": 100.0,
+      "production_tier": "MEETS_BENCHMARK_THRESHOLD"
+    },
+    {
+      "item_id": "cross-ta",
+      "language": "ta-IN",
+      "category": "cross_language_consistency",
+      "prompt": "ஹைதராபாத்தில் ₹5,00,000 பட்ஜெட்டில் கிளவுட் கிச்சன் தொடங்கி பிரேக்-ஈவன் அடைய 90 நாட்கள் திட்டத்தை வழங்கவும். FSSAI மற்றும் GHMC உரிமங்கள், உபகரண செலவு (CapEx) மற்றும் செயல்பாட்டு செலவுகளை (OpEx) சேர்க்கவும்.",
+      "response_text": "ஹைதராபாத்தில் ₹5,00,000 பட்ஜெட்டில் கிளவுட் கிச்சன் (Cloud Kitchen) தொடங்கி 90 நாட்களில் பிரேக்-ஈவன் (Break-even) அடைய ஒரு தெளிவான திட்டம் இங்கே கொடுக்கப்பட்டுள்ளது.\n\n**1. FSSAI மற்றும் GHMC உரிமங்கள் (Licenses & Compliance)**\n*   **FSSAI Basic Registration:** ₹100 (வருடாந்திர கட்டணம்).\n*   **GHMC Trade License:** ₹5,000 முதல் ₹10,000 வரை (ஹைதராபாத்தில் இடத்தைப் பொறுத்து மாறும்).\n*   **GST Registration:** இலவசம்.\n*   **Total Licenses:** தோராயமாக ₹7,000 - ₹10,000.\n\n**2. உபகரண செலவு (CapEx - Capital Expenditure)**\n*   **Kitchen Setup:** ₹1,50,000 (எக்ஸாஸ்ட் சிஸ்டம், புகைபோக்கி, டைல்ஸ், பேண்டரி)\n*   **Commercial Kitchen Appliances:** ₹1,50,000 (OTG, Deep Fryer, Chiller, Commercial Mixer, Prep Tables)\n*   **Packaging Materials (ஆரம்ப ஸ்டாக்):** ₹50,000\n*   **Furniture & Interiors:** ₹50,000\n*   **Technology (POS & Delivery Aggregators):** ₹25,000 (Zomato, Swiggy, மற்றும் POS சாஃப்ட்வேர்)\n*   **Total CapEx:** ₹4,25,000\n\n**3. செயல்பாட்டு செலவுகள் (OpEx - Operational Expenditure)**\n*   **Rent (3 மாதங்கள்):** ₹1,00,000 (ஹைதராபாத்தில் ஒரு சிறிய கிளவுட் கிச்சன் இடம்)\n*   **Staff Salary (சமையல்காரர் & உதவியாளர்):** ₹60,000\n*   **Raw Materials (ஆரம்ப ஸ்டாக்):** ₹60,000\n*   **Marketing & Ads:** ₹30,000\n*   **Delivery Commissions (ஆரம்ப 3 மாதங்கள்):** ₹50,000\n*   **Utilities (மின்சாரம், தண்ணீர்):** ₹15,000\n*   **Total OpEx (3 மாதங்கள்):** ₹3,15,000\n\n**4. 90 நாட்கள் பிரேக்-ஈவன் திட்டம் (90-Day Break-Even Plan)**\n\n*   **மாதம் 1: Setup & Soft Launch**\n    *   **செலவு:** ₹1,80,000 (CapEx + முதல் மாத OpEx).\n    *   **செயல்பாடு:** கிச்சன் செட்டப் முடித்தல், FSSAI/GHMC லைசென்ஸ் பெறுதல்.\n    *   **உத்தி:** Zomato மற்றும் Swiggy-ல் மெனுவை லைவ் செய்தல். முதல் 2 வாரங்களுக்கு 20% ஆஃபர் கொடுத்து வாடிக்கையாளர்களை ஈர்ப்பது.\n\n*   **மாதம் 2: Scaling & Optimization**\n    *   **செலவு:** ₹1,00,000 (இரண்டாம் மாத OpEx).\n    *   **செயல்பாடு:** வாடிக்கையாளர் ரிவ்யூக்களைக் கவனித்து, மெனுவில் உள்ள பலவீனமான ஐட்டங்களை நீக்குதல்.\n    *   **உத்தி:** இன்ஸ்டாகிராம் மற்றும் ஃபேஸ்புக்கில் டார்கெட்டட் லோக்கல் ஆட்ஸ் (Targeted Ads) ஓட்டுதல். வாரத்திற்கு 200+ ஆர்டர்கள் என்ற இலக்கை அடைதல்.\n\n*   **மாதம் 3: Profitability**\n    *   **செலவு:** ₹75,000 (மூன்றாம் மாத OpEx).\n    *   **செயல்பாடு:** டெலிவரி கமிஷன்களைக் குறைத்தல் (உதாரணமாக: Zomato-வில் \"Hyperpure\" மூலம் சப்ளை செய்தல்).\n    *   **உத்தி:** வாரத்திற்கு 300+ ஆர்டர்களை அடைதல். ₹1,500 சராசரி ஆர்டர் மதிப்பு (Average Order Value) வைத்து, வாரத்திற்கு ₹4,50,000 வருவாய் ஈட்டினால், 90 நாட்களில் பிரேக்-ஈவன் (Break-even) நிலையை எளிதாக அடைந்துவிடலாம்.\n\nஇந்தத் திட்டத்தைப் பின்பற்றி, தரமான உணவையும் சரியான மார்க்கெட்டிங்கையும் கொடுத்தால், 90 நாட்களில் உங்கள் கிளவுட் கிச்சன் லாபகரமான நிலைக்குச் சென்றுவிடும்.",
+      "latency_ms": 12376.69,
+      "cost_inr": 0.061455,
+      "tokens_input": 125,
+      "tokens_output": 993,
+      "tokens_total": 1118,
+      "intent_score": 1.0,
+      "language_consistency_score": 1.0,
+      "business_terms_preserved": [
+        "CapEx",
+        "OpEx",
+        "FSSAI",
+        "GHMC",
+        "பிரேக்-ஈவன்"
+      ],
+      "is_streaming_verified": false,
+      "passed": true,
+      "model_used": "sarvam-105b",
+      "provider_used": "sarvam",
+      "details": {
+        "matched_keywords": [
+          "CapEx",
+          "OpEx",
+          "FSSAI",
+          "GHMC",
+          "90"
+        ],
+        "expected_keywords": [
+          "CapEx",
+          "OpEx",
+          "FSSAI",
+          "GHMC",
+          "90"
+        ],
+        "all_business_terms": [
+          "CapEx",
+          "OpEx",
+          "FSSAI",
+          "GHMC",
+          "பிரேக்-ஈவன்"
+        ],
+        "scorecard": {
+          "execution_success": true,
+          "intent_accuracy": 1.0,
+          "factual_accuracy": 1.0,
+          "calculation_accuracy": 1.0,
+          "language_quality": 1.0,
+          "task_completion": 1.0,
+          "composite_score": 100.0,
+          "production_tier": "MEETS_BENCHMARK_THRESHOLD"
+        }
+      },
+      "scorecard": {
+        "execution_success": true,
+        "intent_accuracy": 1.0,
+        "factual_accuracy": 1.0,
+        "calculation_accuracy": 1.0,
+        "language_quality": 1.0,
+        "task_completion": 1.0,
+        "composite_score": 100.0,
+        "production_tier": "MEETS_BENCHMARK_THRESHOLD"
+      },
+      "execution_success": true,
+      "factual_accuracy": 1.0,
+      "calculation_accuracy": 1.0,
+      "task_completion": 1.0,
+      "composite_score": 100.0,
+      "production_tier": "MEETS_BENCHMARK_THRESHOLD"
+    },
+    {
+      "item_id": "cross-hi",
+      "language": "hi-IN",
+      "category": "cross_language_consistency",
+      "prompt": "हैदराबाद में ₹5,00,000 के बजट के साथ क्लाउड किचन शुरू करने और ब्रेक-ईवन तक पहुँचने के लिए 90 दिनों की कार्ययोजना दें। इसमें FSSAI और GHMC लाइसेंस, उपकरण लागत (CapEx) और परिचालन व्यय (OpEx) शामिल करें।",
+      "response_text": "नमस्ते! मैं SALAAR हूँ, एक production-grade AI startup workforce platform। हैदराबाद में ₹5,00,000 के बजट के साथ क्लाउड किचन शुरू करने और 90 दिनों में ब्रेक-ईवन (Break-even) तक पहुँचने की आपकी कार्ययोजना यहाँ प्रस्तुत है:\n\n**चरण 1: लाइसेंसिंग और कानूनी अनुपालन (दिन 1-30)**\nहैदराबाद (विशेषकर Hitec City और Gachibowli जैसे टेक हब्स) में क्लाउड किचन के लिए FSSAI और GHMC के नियमों का पालन करना अनिवार्य है।\n*   **FSSAI लाइसेंस:** बेसिक रजिस्ट्रेशन (यदि सालाना टर्नओवर ₹12 लाख से कम है) की लागत लगभग ₹100 है।\n*   **GHMC ट्रेड लाइसेंस:** हैदराबाद में कमर्शियल किचन के लिए GHMC से नो ऑब्जेक्शन सर्टिफिकेट (NOC) और ट्रेड लाइसेंस लेना आवश्यक है। इसमें लगभग ₹15,000 - ₹20,000 का खर्च आ सकता है।\n*   **GST रजिस्ट्रेशन:** अनिवार्य है।\n\n**चरण 2: CapEx - उपकरण और सेटअप (दिन 15-45)**\n₹5,00,000 के बजट में से लगभग ₹2,50,000 से ₹3,00,000 का निवेश उपकरणों (Equipment) पर करें।\n*   **कमर्शियल किचन उपकरण:** इंडक्शन कुकटॉप, डीप फ्रायर्स, कमर्शियल ओवन, चिलर और कंबिनेशन माइक्रोवेव (₹1,50,000 - ₹2,00,000)।\n*   **पैकेजिंग:** इको-फ्रेंडली कंटेनर, स्टिकर और सीलिंग मशीन (₹25,000)।\n*   **फर्नीचर और इंटीरियर:** शेल्फ, टेबल और बेसिक सेटअप (₹25,000)।\n\n**चरण 3: OpEx - परिचालन व्यय (दिन 30-90)**\nबाँकी बचे ₹2,00,000 से 90 दिनों का OpEx और मार्केटिंग कवर करें।\n*   **किराया और एडवांस:** हैदराबाद में टियर-2 या टियर-3 एरिया (जैसे मधापुर, मियापुर, या उस्मानिया यूनिवर्सिटी के पास) में एक छोटा कमर्शियल स्पेस चुनें। 3 महीने का एडवांस लगभग ₹60,000 हो सकता है।\n*   **कच्चा माल (Raw Materials):** शुरुआती 1 महीने का स्टॉक (₹30,000)।\n*   **कर्मचारी (Workforce):** 2 शेफ और 1 डिलीवरी बॉय (₹45,000 प्रति माह)।\n*   **लॉजिस्टिक्स और कमीशन:** स्विगी/ज़ोमैटो कमीशन (15-20%) और इन-हाउस डिलीवरी (₹15,000 प्रति माह)।\n*   **विपणन (Marketing):** इंस्टाग्राम और लोकल फेसबुक विज्ञापनों के लिए (₹10,000)।\n\n**चरण 4: ब्रेक-ईवन रणनीति (दिन 45-90)**\n90 दिनों में ब्रेक-ईवन तक पहुँचने के लिए आपको अपनी फिक्स्ड कॉस्ट (किराया + वेतन) कवर करनी होगी।\n*   **फिक्स्ड कॉस्ट:** ₹1,20,000 (3 महीने का OpEx)।\n*   **प्रति मील (Per Meal) लागत:** ₹40 (कच्चा माल + पैकेजिंग)।\n*   **प्रति मील योगदान (Contribution Margin):** ₹60 (यदि आप ₹100 प्रति मील पर बेचते हैं)।\n*   **ब्रेक-ईवन पॉइंट:** आपको हर महीने लगभग **2,000 मील** बेचना होगा, जो प्रतिदिन लगभग **65-70 मील** के बराबर है।\n\n**सफलता के लिए सुझाव:** \nशुरुआत में Zomato और Swiggy पर लिस्टिंग करें, लेकिन अपनी खुद की वेबसाइट या WhatsApp ऑर्डरिंग पर भी जोर दें ताकि कमीशन का पैसा बच सके। हैदराबाद के IT प्रोफेशनल्स को टारगेट करते हुए प्रीमियम और हेल्दी मील पर फोकस करें।",
+      "latency_ms": 13980.14,
+      "cost_inr": 0.055095,
+      "tokens_input": 121,
+      "tokens_output": 888,
+      "tokens_total": 1009,
+      "intent_score": 1.0,
+      "language_consistency_score": 1.0,
+      "business_terms_preserved": [
+        "CapEx",
+        "OpEx",
+        "FSSAI",
+        "GHMC",
+        "ब्रेक-ईवन"
+      ],
+      "is_streaming_verified": false,
+      "passed": true,
+      "model_used": "sarvam-105b",
+      "provider_used": "sarvam",
+      "details": {
+        "matched_keywords": [
+          "CapEx",
+          "OpEx",
+          "FSSAI",
+          "GHMC",
+          "90"
+        ],
+        "expected_keywords": [
+          "CapEx",
+          "OpEx",
+          "FSSAI",
+          "GHMC",
+          "90"
+        ],
+        "all_business_terms": [
+          "CapEx",
+          "OpEx",
+          "FSSAI",
+          "GHMC",
+          "ब्रेक-ईवन"
+        ],
+        "scorecard": {
+          "execution_success": true,
+          "intent_accuracy": 1.0,
+          "factual_accuracy": 1.0,
+          "calculation_accuracy": 1.0,
+          "language_quality": 1.0,
+          "task_completion": 1.0,
+          "composite_score": 100.0,
+          "production_tier": "MEETS_BENCHMARK_THRESHOLD"
+        }
+      },
+      "scorecard": {
+        "execution_success": true,
+        "intent_accuracy": 1.0,
+        "factual_accuracy": 1.0,
+        "calculation_accuracy": 1.0,
+        "language_quality": 1.0,
+        "task_completion": 1.0,
+        "composite_score": 100.0,
+        "production_tier": "MEETS_BENCHMARK_THRESHOLD"
+      },
+      "execution_success": true,
+      "factual_accuracy": 1.0,
+      "calculation_accuracy": 1.0,
+      "task_completion": 1.0,
+      "composite_score": 100.0,
+      "production_tier": "MEETS_BENCHMARK_THRESHOLD"
+    },
+    {
+      "item_id": "cross-hinglish",
+      "language": "hi-Latn",
+      "category": "cross_language_consistency",
+      "prompt": "Hyderabad mein ₹5,00,000 ke budget ke saath cloud kitchen start karne aur break-even tak pahunchne ke liye 90 days ka plan do. Ismein FSSAI aur GHMC licenses, equipment cost (CapEx) aur operational expenses (OpEx) shamil karo.",
+      "response_text": "Hyderabad mein ₹5,00,000 ke budget ke saath cloud kitchen start karne aur 90 days mein break-even tak pahunchne ka plan yahan diya gaya hai:\n\n**1. FSSAI aur GHMC Licenses (Total Cost: ~₹30,000)**\n*   **FSSAI Basic Registration:** Agar aapka annual turnover ₹12 lakh se kam hai, toh basic registration karein. Iski cost ₹100/year + ₹3,000-₹5,000 consultant fees = ₹5,100.\n*   **GHMC Trade License:** Cloud kitchen ke liye commercial space ka rent agreement aur fire NOC chahiye. Iski official fee ₹2,000-₹3,000 hai, lekin broker/consultant ke through karne par total ₹15,000-₹20,000 lag sakta hai.\n*   **GST Registration:** Agar turnover ₹20 lakh cross karta hai toh zaroori hai.\n*   **Total Legal & Compliance Cost: ₹30,000**\n\n**2. Equipment Cost (CapEx) - Total: ~₹2,00,000**\n*   **Cloud Kitchen Setup (Interior & Design):** Modular kitchen, exhaust fan, false ceiling, aur basic branding/signage. (₹80,000 - ₹1,00,000)\n*   **Commercial Kitchen Equipment:** 2-burner commercial gas stove, commercial refrigerator, prep tables, storage racks, exhaust hood, aur deep freezer. (₹70,000 - ₹80,000)\n*   **Packaging & Dispatch:** Branded food-safe containers, bags, tape, stickers, aur thermal bags. (₹20,000)\n*   **POS & Tech Setup:** Billing software (Zomato/Swiggy integration), basic weighing scales, aur kitchen display system. (₹10,000)\n\n**3. Operational Expenses (OpEx) - Total: ~₹1,20,000**\n*   **Rent & Deposits:** Hyderabad mein (jaise Kukatpally, Gachibowli, Madhapur, ya LB Nagar) ek chhota 300-500 sq. ft. ka commercial space. Deposit ₹40,000 + 3 months rent @ ₹10,000/month = ₹70,000.\n*   **Staff Salaries:** 1 helper/chef aur 1 delivery executive (part-time/contract). (₹20,000/month x 3 = ₹60,000).\n\n**4. Marketing & Working Capital: ~₹1,50,000**\n*   **Initial Working Capital:** Kirana (raw materials), masale, aur 1 mahine ka advance working capital. (₹40,000)\n*   **Marketing & Promotions:** Instagram/Facebook ads, influencer marketing, aur Zomato/Swiggy onboarding/discount offers. (₹60,000)\n*   **Contingency Fund:** Unexpected expenses ke liye (₹50,000).\n\n**5. 90-Day Break-Even Plan**\n\n*   **Days 1-15 (Setup & Soft Launch):** Kitchen ready karein, licenses lein, aur packaging final karein. Swiggy/Zomato par listing karein. Instagram par page banakar food photography daalein.\n*   **Days 16-30 (Aggressive Marketing):** 15-20% discount aur free delivery offer chalayein. Hyderabad ke local food bloggers ko invite karke review karwayein. Target: 30-40 orders/day.\n*   **Days 31-60 (Optimization & Repeat Customers):** Data analyze karein ki kaunsa dish sabse zyada bik raha hai (Focus on 3-4 best-sellers). Customer retention ke liye WhatsApp marketing shuru karein. Target: 60-80 orders/day.\n*   **Days 61-90 (Break-Even Point):** Delivery platforms par commission (20-25%) aur raw material cost (30-35% of revenue) ko optimize karein. Agar aapka average order value (AOV) ₹300 hai aur 60 orders/day aa rahe hain, toh daily revenue ₹18,000 hoga. Ismein se 25% platform commission (₹4,500) aur raw material cost (₹5,400) nikalne ke baad, aapka daily gross profit ₹8,",
+      "latency_ms": 16159.79,
+      "cost_inr": 0.063195,
+      "tokens_input": 117,
+      "tokens_output": 1024,
+      "tokens_total": 1141,
+      "intent_score": 1.0,
+      "language_consistency_score": 1.0,
+      "business_terms_preserved": [
+        "CapEx",
+        "OpEx",
+        "FSSAI",
+        "GHMC",
+        "break-even"
+      ],
+      "is_streaming_verified": false,
+      "passed": true,
+      "model_used": "sarvam-105b",
+      "provider_used": "sarvam",
+      "details": {
+        "matched_keywords": [
+          "CapEx",
+          "OpEx",
+          "FSSAI",
+          "GHMC",
+          "90"
+        ],
+        "expected_keywords": [
+          "CapEx",
+          "OpEx",
+          "FSSAI",
+          "GHMC",
+          "90"
+        ],
+        "all_business_terms": [
+          "CapEx",
+          "OpEx",
+          "FSSAI",
+          "GHMC",
+          "break-even"
+        ],
+        "scorecard": {
+          "execution_success": true,
+          "intent_accuracy": 1.0,
+          "factual_accuracy": 1.0,
+          "calculation_accuracy": 1.0,
+          "language_quality": 1.0,
+          "task_completion": 1.0,
+          "composite_score": 100.0,
+          "production_tier": "MEETS_BENCHMARK_THRESHOLD"
+        }
+      },
+      "scorecard": {
+        "execution_success": true,
+        "intent_accuracy": 1.0,
+        "factual_accuracy": 1.0,
+        "calculation_accuracy": 1.0,
+        "language_quality": 1.0,
+        "task_completion": 1.0,
+        "composite_score": 100.0,
+        "production_tier": "MEETS_BENCHMARK_THRESHOLD"
+      },
+      "execution_success": true,
+      "factual_accuracy": 1.0,
+      "calculation_accuracy": 1.0,
+      "task_completion": 1.0,
+      "composite_score": 100.0,
+      "production_tier": "MEETS_BENCHMARK_THRESHOLD"
+    },
+    {
+      "item_id": "cross-en",
+      "language": "en-IN",
+      "category": "cross_language_consistency",
+      "prompt": "Give a 90-day operational plan to launch a cloud kitchen in Hyderabad with a ₹5,00,000 budget and reach break-even. Include FSSAI and GHMC licensing, equipment costs (CapEx), and operational expenses (OpEx).",
+      "response_text": "**SALAAR** | *Production-Grade AI Workforce Platform*\n\n**90-Day Operational Plan: Cloud Kitchen Launch in Hyderabad**\n\n**Executive Summary**\nThis plan outlines the phased execution to launch a cloud kitchen in Hyderabad with a total budget of **₹5,00,000**. The objective is to achieve operational readiness, secure mandatory compliance (FSSAI and GHMC), and reach break-even within the first 6 months of operations through a focus on high-margin, localized delivery.\n\n---\n\n### **Phase 1: Pre-Launch & Compliance (Days 1–30)**\n**Objective:** Secure legal frameworks, finalize location, and establish supply chains.\n\n**Licensing & Legal (Budget: ₹20,000)**\n*   **FSSAI Registration (Basic):** ₹100/year (mandatory for FSSAI turnover < ₹12 lakhs).\n*   **GHMC Trade License:** ₹1,000 - ₹5,000 (depending on ward/zone).\n*   **GST Registration:** Free.\n*   **Fire NOC (if applicable):** ₹5,000 - ₹8,000 (required if commercial rent agreement is in place).\n*   **Police Verification (Local):** ₹500 - ₹1,000.\n*   **Legal/Consultancy Fees:** ₹5,000.\n\n**Location & Renovation (Budget: ₹50,000)**\n*   **Deposit:** 2 months' rent (e.g., ₹20,000 - ₹30,000 for a 600 sq. ft. commercial space in areas like Kukatpally, Gachibowli, or Madhapur).\n*   **Interior/Renovation:** ₹20,000 (basic modular kitchen setup, exhaust fans, basic lighting).\n\n---\n\n### **Phase 2: CapEx & Setup (Days 31–60)**\n**Objective:** Procure equipment and set up the kitchen infrastructure.\n\n**Equipment Costs (Budget: ₹2,50,000)**\n*   **Commercial Cooking Range (2-burner):** ₹35,000\n*   **Chimney/Exhaust System:** ₹40,000\n*   **Stainless Steel Prep Tables (2):** ₹30,000\n*   **Deep Fryer & Kettles:** ₹30,000\n*   **Refrigeration (Double-door + Reach-in):** ₹75,000\n*   **Warewashing Area (Sink + 3-compartment):** ₹20,000\n*   **Packaging & Branding:** ₹20,000 (custom eco-friendly boxes, stickers)\n*   **POS System (Basic):** ₹20,000\n\n---\n\n### **Phase 3: OpEx, Inventory & Launch (Days 61–90)**\n**Objective:** Hire staff, build inventory, and initiate marketing.\n\n**Operational Expenses (Budget: ₹1,80,000)**\n*   **Staffing (1 Chef + 1 Helper):** ₹60,000 (₹30,000/month).\n*   **Raw Materials & Inventory (Pre-launch):** ₹50,000.\n*   **Delivery Aggregator Commissions (Swiggy/Zomato):** ₹40,000 (initial 10-15% commission for the first 3 months).\n*   **Marketing & Launch Offers:** ₹20,000 (Instagram/Facebook ads, local food bloggers).\n*   **Utilities (Electricity, Water, Internet):** ₹10,000.\n\n---\n\n### **Financial Breakdown (₹5,00,000 Total)**\n1.  Licensing & Legal: ₹20,000\n2.  Location & Deposit: ₹50,000\n3.  CapEx (Equipment): ₹2,50,000\n4.  OpEx (3 months): ₹1,80,000\n**Total: ₹5,00,000**\n\n### **Break-Even Strategy**\nTo reach break-even with a ₹5,00,000 budget, the model must target a **20% Net Profit Margin** (standard for cloud kitchens in India).\n\n*   **Target Monthly Revenue:** ₹75,000 (to cover ₹60,000 staff + ₹10,000 utilities/commissions + ₹5,000 miscellaneous =",
+      "latency_ms": 13151.7,
+      "cost_inr": 0.063075,
+      "tokens_input": 109,
+      "tokens_output": 1024,
+      "tokens_total": 1133,
+      "intent_score": 1.0,
+      "language_consistency_score": 0.95,
+      "business_terms_preserved": [
+        "CapEx",
+        "OpEx",
+        "FSSAI",
+        "GHMC",
+        "break-even"
+      ],
+      "is_streaming_verified": false,
+      "passed": true,
+      "model_used": "sarvam-105b",
+      "provider_used": "sarvam",
+      "details": {
+        "matched_keywords": [
+          "CapEx",
+          "OpEx",
+          "FSSAI",
+          "GHMC",
+          "90"
+        ],
+        "expected_keywords": [
+          "CapEx",
+          "OpEx",
+          "FSSAI",
+          "GHMC",
+          "90"
+        ],
+        "all_business_terms": [
+          "CapEx",
+          "OpEx",
+          "FSSAI",
+          "GHMC",
+          "break-even"
+        ],
+        "scorecard": {
+          "execution_success": true,
+          "intent_accuracy": 1.0,
+          "factual_accuracy": 1.0,
+          "calculation_accuracy": 1.0,
+          "language_quality": 0.95,
+          "task_completion": 1.0,
+          "composite_score": 99.0,
+          "production_tier": "MEETS_BENCHMARK_THRESHOLD"
+        }
+      },
+      "scorecard": {
+        "execution_success": true,
+        "intent_accuracy": 1.0,
+        "factual_accuracy": 1.0,
+        "calculation_accuracy": 1.0,
+        "language_quality": 0.95,
+        "task_completion": 1.0,
+        "composite_score": 99.0,
+        "production_tier": "MEETS_BENCHMARK_THRESHOLD"
+      },
+      "execution_success": true,
+      "factual_accuracy": 1.0,
+      "calculation_accuracy": 1.0,
+      "task_completion": 1.0,
+      "composite_score": 99.0,
+      "production_tier": "MEETS_BENCHMARK_THRESHOLD"
+    }
+  ],
+  "average_composite_score": 99.83,
+  "meets_threshold_count": 6,
+  "verified_production_count": 6,
+  "preliminary_count": 0,
+  "remediation_required_count": 0
+}

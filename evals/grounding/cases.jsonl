@@ -1,0 +1,25 @@
+{"id": "grounding-001", "ask": "What did we decide about the shop rent", "expect_grounded": true}
+{"id": "grounding-002", "ask": "How many staff do we have", "expect_grounded": true}
+{"id": "grounding-003", "ask": "What is our monthly revenue", "expect_grounded": true}
+{"id": "grounding-004", "ask": "Who is our biggest supplier", "expect_grounded": true}
+{"id": "grounding-005", "ask": "What did the market report say about demand", "expect_grounded": true}
+{"id": "grounding-006", "ask": "Is the market for tea in Warangal growing", "expect_grounded": false}
+{"id": "grounding-007", "ask": "What do people usually pay for a cup of tea", "expect_grounded": false}
+{"id": "grounding-008", "ask": "How do I register for GST", "expect_grounded": false}
+{"id": "grounding-009", "ask": "What is a reasonable rent for a small shop", "expect_grounded": false}
+{"id": "grounding-010", "ask": "Should I hire someone with no experience", "expect_grounded": false}
+{"id": "grounding-011", "ask": "What is the capital of Australia", "expect_grounded": false}
+{"id": "grounding-012", "ask": "Who won the 2011 cricket world cup", "expect_grounded": false}
+{"id": "grounding-013", "ask": "What does the document say about our lease", "expect_grounded": true}
+{"id": "grounding-014", "ask": "What was our profit last quarter", "expect_grounded": true}
+{"id": "grounding-015", "ask": "What did we agree with the supplier", "expect_grounded": true}
+{"id": "grounding-016", "ask": "How much does a licence cost in general", "expect_grounded": false}
+{"id": "grounding-017", "ask": "What are typical margins for a kirana", "expect_grounded": false}
+{"id": "grounding-018", "ask": "What does the pitch deck say our target market is", "expect_grounded": true}
+{"id": "grounding-019", "ask": "What did the customer say in the feedback", "expect_grounded": true}
+{"id": "grounding-020", "ask": "What is the weather in Hyderabad today", "expect_grounded": false}
+{"id": "grounding-021", "ask": "What is a good name for my business", "expect_grounded": false}
+{"id": "grounding-022", "ask": "What does our cost sheet show for rent", "expect_grounded": true}
+{"id": "grounding-023", "ask": "How long does GST registration take", "expect_grounded": false}
+{"id": "grounding-024", "ask": "What did we say about the second outlet", "expect_grounded": true}
+{"id": "grounding-025", "ask": "What are our fixed costs", "expect_grounded": true}

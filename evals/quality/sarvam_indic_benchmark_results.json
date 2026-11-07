@@ -1,0 +1,270 @@
+{
+  "version": "4.0.0-audited",
+  "total_evals": 6,
+  "passed_evals": 6,
+  "pass_rate": 100.0,
+  "average_latency_ms": 8537.72,
+  "total_cost_inr": 1.6197,
+  "average_intent_score": 0.82,
+  "average_language_score": 0.98,
+  "languages_tested": [
+    "en-IN",
+    "hi-IN",
+    "kn-IN",
+    "ta-IN",
+    "te-IN"
+  ],
+  "model_name": "sarvam-105b",
+  "provider_name": "sarvam",
+  "results": [
+    {
+      "item_id": "hi-unit-econ",
+      "language": "hi-IN",
+      "category": "unit_economics",
+      "prompt": "क्लाउड किचन के लिए प्रति ऑर्डर ₹320 के AOV पर 32% फ़ूड कॉस्ट और 22% कमीशन के साथ ग्रॉस मार्जिन कितना होगा?",
+      "response_text": "क्लाउड किचन के लिए ग्रॉस मार्जिन **39.1%** होगा। \n\nइसका सटीक गणित कुछ इस प्रकार है:\n\n* **प्रति ऑर्डर AOV:** ₹320\n* **फ़ूड कॉस्ट (32%):** ₹102.40\n* **प्लेटफ़ॉर्म कमीशन (22%):** ₹70.40\n* **कुल ख़र्च:** ₹172.80\n* **ग्रॉस मार्जिन (₹320 - ₹172.80):** ₹147.20\n\nप्रति ऑर्डर ₹147.20 के नेट रेवेन्यू पर 39.1% का ग्रॉस मार्जिन एक बहुत ही स्वस्थ और लाभदायक मॉडल माना जाता है। \n\nहालाँकि, एक प्रोडक्शन-ग्रेड क्लाउड किचन के लिए सिर्फ़ यह ग्रॉस मार्जिन काफी नहीं है। आपको डिलीवरी एग्रीगेटर के अलावा पैकेजिंग, डिलीवरी बॉय की सैलरी, मार्केटिंग, और रेस्टोरेंट के फिक्स्ड ख़र्च (rent, licenses, etc.) भी जोड़ने होंगे। जब ये सभी ऑपरेश्नल ख़र्च प्रति ऑर्डर ₹320 के AOV में शामिल होते हैं, तो आपका नेट प्रॉफिट मार्जिन आमतौर पर 15% से 25% के बीच आ सकता है, जो कि फ़ूड टेक इंडस्ट्री में एक अच्छा बेंचमार्क है। \n\nक्या आप अपने किचन के यूनिट इकोनॉमिक्स या एक नए शहर में विस्तार करने के लिए कोई फ़ाइनेंशियल मॉडल तैयार कर रहे हैं?",
+      "latency_ms": 7065.8,
+      "cost_inr": 0.1558,
+      "tokens_input": 91,
+      "tokens_output": 316,
+      "tokens_total": 407,
+      "intent_score": 0.75,
+      "language_consistency_score": 1.0,
+      "business_terms_preserved": [
+        "AOV",
+        "फ़ूड कॉस्ट",
+        "कमीशन",
+        "ग्रॉस मार्जिन"
+      ],
+      "is_streaming_verified": false,
+      "passed": true,
+      "model_used": "sarvam-105b",
+      "provider_used": "sarvam",
+      "details": {
+        "matched_keywords": [
+          "मार्जिन",
+          "32%",
+          "22%"
+        ],
+        "expected_keywords": [
+          "मार्जिन",
+          "32%",
+          "22%",
+          "46%"
+        ],
+        "all_business_terms": [
+          "AOV",
+          "फ़ूड कॉस्ट",
+          "कमीशन",
+          "ग्रॉस मार्जिन"
+        ]
+      }
+    },
+    {
+      "item_id": "te-compliance",
+      "language": "te-IN",
+      "category": "compliance",
+      "prompt": "హైదరాబాద్‌లో ఫుడ్ బిజినెస్ ప్రారంభించడానికి FSSAI మరియు GHMC లైసెన్స్ అవసరాలు మరియు నియమాలు ఏమిటి?",
+      "response_text": "హైదరాబాద్‌లో ఫుడ్ బిజినెస్ ప్రారంభించడానికి FSSAI (Food Safety and Standards Authority of India) మరియు GHMC (Greater Hyderabad Municipal Corporation) లైసెన్సులు పొందడం చాలా ముఖ్యం. దీని కోసం మీరు పాటించాల్సిన నియమాలు మరియు అవసరాలు ఇక్కడ ఉన్నాయి:\n\n**1. FSSAI లైసెన్స్/రిజిస్ట్రేషన్:**\n* **అవసరాలు:** మీ ఫుడ్ బిజినెస్ రకం మరియు టర్నోవర్ (వార్షిక ఆదాయం) ఆధారంగా మీకు రిజిస్ట్రేషన్ లేదా లైసెన్స్ అవసరం.\n* **ఖర్చులు:** బేసిక్ రిజిస్ట్రేషన్ (వార్షిక టర్నోవర్ ₹12 లక్షల లోపు) కి సంవత్సరానికి ₹100 మాత్రమే. \n* **లైసెన్స్ ఫీజులు:** ₹12 లక్షల నుండి ₹20 కోట్ల వరకు టర్నోవర్ ఉంటే లైసెన్స్కు ₹3,000 వరకు, మరియు ₹20 కోట్ల పైబడి ఉంటే ₹7,500 వరకు ఫీజు ఉంటుంది.\n* **నియమాలు:** మీ ఫుడ్ బిజినెస్ స్థలం యొక్క రెంట్ అగ్రిమెంట్, ఓనర్ NOC (నో అబ్జెక్షన్ సర్టిఫికెట్), మరియు మీ పాస్‌పోర్ట్ సైజ్ ఫోటోలు అవసరం.\n\n**2. GHMC ట్రేడ్ లైసెన్స్ (Trade License):**\n* **అవసరాలు:** హైదరాబాద్‌లో ఏదైనా కమర్షియల్ లేదా ఫుడ్ బిజినెస్ నడపడానికి GHMC ట్రేడ్ లైసెన్స్ తప్పనిసరి.\n* **నియమాలు:** మీరు బిజినెస్ ప్రారంభించే ముందు ఆ స్థలం ఓనర్ నుండి NOC తీసుకోవాలి. అలాగే, మీ ఫుడ్ బిజినెస్ ఉన్న బిల్డింగ్ యొక్క ఆక్యుపెన్సీ సర్టిఫికెట్ (OC) లేదా లేటెస్ట్ ప్రాపర్టీ టాక్స్ రసీదులు సబ్మిట్ చేయాలి.\n\n**3. ఇతర ముఖ్యమైన నియమాలు మరియు అనుమతులు:**\n* **ఫుడ్ సేఫ్టీ మేనేజర్:** మీ బిజినెస్ టర్నోవర్ ₹12 లక్షల కంటే ఎక్కువ ఉంటే, ఫుడ్ సేఫ్టీ మేనేజర్ (FSM) ను నియమించుకోవాలి.\n* **లేబర్ లైసెన్స్:** మీరు 10 లేదా అంతకంటే ఎక్కువ మంది ఉద్యోగులను (వర్కర్లను) పనిలో పెట్టుకుంటే, మీరు కచ్చితంగా లేబర్ లైసెన్స్ తీసుకోవాలి.\n* **ఫైర్ సేఫ్టీ NOC:** మీ ఫుడ్ బిజినెస్ ఉన్న బిల్డింగ్ 15 మీటర్ల కంటే ఎత్తు ఉంటే, ఫైర్ సేఫ్టీ NOC తప్పనిసరి.\n* **పొల్యూషన్ కంట్రోల్ బోర్డ్ (TSPCB):** మీ బిజినెస్ వల్ల పొల్యూషన్ (గాలి, నీరు, శబ్దం) వస్తుందనుకుంటే, మీరు TSPCB నుండి కన్సెంట్ టు ఎస్టాబ్లిష్ (CTE) మరియు కన్సెంట్ టు ఆపరేట్ (CTO) తీసుకోవాలి.\n\nహైదరాబాద్‌లో ఫుడ్ బిజినెస్ ప్రారంభించే ముందు, ఈ లైసెన్సులన్నింటినీ ఆన్‌లైన్‌లో (FSSAI పోర్టల్ మరియు TS-bPASS) అప్లై చేసి, అవసరమైన డాక్యుమెంట్స్ అప్‌లోడ్ చేయడం ద్వారా సులభంగా పొందవచ్చు.",
+      "latency_ms": 10046.5,
+      "cost_inr": 0.3077,
+      "tokens_input": 83,
+      "tokens_output": 656,
+      "tokens_total": 739,
+      "intent_score": 1.0,
+      "language_consistency_score": 1.0,
+      "business_terms_preserved": [
+        "NOC"
+      ],
+      "is_streaming_verified": false,
+      "passed": true,
+      "model_used": "sarvam-105b",
+      "provider_used": "sarvam",
+      "details": {
+        "matched_keywords": [
+          "FSSAI",
+          "GHMC",
+          "లైసెన్స్"
+        ],
+        "expected_keywords": [
+          "FSSAI",
+          "GHMC",
+          "లైసెన్స్"
+        ],
+        "all_business_terms": [
+          "FSSAI State License",
+          "GHMC Trade License",
+          "NOC"
+        ]
+      }
+    },
+    {
+      "item_id": "ta-breakeven",
+      "language": "ta-IN",
+      "category": "financial_planning",
+      "prompt": "மாதாந்திர நிலையான செலவு ₹62,000 ஆக இருக்கும் போது ஒரு ஆர்டருக்கு ₹147 பங்களிப்பு மார்ஜின் இருந்தால் பிரேக்-ஈவன் ஆர்டர்கள் எத்தனை?",
+      "response_text": "ஒரு ஆர்டருக்கு ₹147 பங்களிப்பு மார்ஜின் (contribution margin) இருக்கும் போது, மாதாந்திர நிலையான செலவு ₹62,000 ஆக இருந்தால், **பிரேக்-ஈவன் ஆர்டர்கள் 422** ஆகும். \n\n**கணக்கீடு:**\nபிரேக்-ஈவன் ஆர்டர்கள் = மாதாந்திர நிலையான செலவு / ஒரு ஆர்டருக்கான பங்களிப்பு மார்ஜின்\n= ₹62,000 / ₹147\n= 421.76 (சுமார் 422)\n\nஉங்கள் பிசினஸ் மாடலில் மார்க்கெட்டிங், சால்ரி மற்றும் வாடகை போன்ற நிலையான செலவுகளை (fixed costs) கவர் செய்ய, நீங்கள் குறைந்தது 422 ஆர்டர்களையாவது செய்ய வேண்டும். 422-வது ஆர்டருக்குப் பிறகு தான் உங்கள் பிசினஸ் லாபம் ஈட்டத் தொடங்கும்.",
+      "latency_ms": 3389.96,
+      "cost_inr": 0.1046,
+      "tokens_input": 97,
+      "tokens_output": 200,
+      "tokens_total": 297,
+      "intent_score": 1.0,
+      "language_consistency_score": 1.0,
+      "business_terms_preserved": [
+        "பங்களிப்பு மார்ஜின் (Contribution Margin)"
+      ],
+      "is_streaming_verified": false,
+      "passed": true,
+      "model_used": "sarvam-105b",
+      "provider_used": "sarvam",
+      "details": {
+        "matched_keywords": [
+          "பிரேக்-ஈவன்",
+          "421",
+          "ஆர்டர்கள்"
+        ],
+        "expected_keywords": [
+          "பிரேக்-ஈவன்",
+          "421",
+          "ஆர்டர்கள்"
+        ],
+        "all_business_terms": [
+          "நிலையான செலவு (Fixed Cost)",
+          "பங்களிப்பு மார்ஜின் (Contribution Margin)"
+        ]
+      }
+    },
+    {
+      "item_id": "kn-budget",
+      "language": "kn-IN",
+      "category": "capex_opex",
+      "prompt": "₹5,00,000 ಒಟ್ಟು ಬಜೆಟ್‌ನಲ್ಲಿ CapEx (ಉಪಕರಣಗಳು) ಮತ್ತು OpEx (ಕಾರ್ಯಾಚರಣೆ ವೆಚ್ಚ) ಅನ್ನು ಹೇಗೆ ಹಂಚಿಕೆ ಮಾಡಬೇಕು?",
+      "response_text": "₹5,00,000 ಒಟ್ಟು ಬಜೆಟ್‌ನಲ್ಲಿ CapEx (ಉಪಕರಣಗಳು) ಮತ್ತು OpEx (ಕಾರ್ಯಾಚರಣೆ ವೆಚ್ಚ) ಅನ್ನು ಹೇಗೆ ಹಂಚಿಕೆ ಮಾಡಬೇಕು ಎಂಬುದು ನಿಮ್ಮ ಸ್ಟಾರ್ಟಪ್‌ನ ಹಂತ ಮತ್ತು ಉದ್ಯಮದ (industry) ಮೇಲೆ ಅವಲಂಬಿತವಾಗಿರುತ್ತದೆ. ಆದರೆ, ಸಾಮಾನ್ಯವಾಗಿ ಒಂದು ಆರಂಭಿಕ ಹಂತದ (early-stage) ಸ್ಟಾರ್ಟಪ್‌ಗಾಗಿ ಈ ಕೆಳಗಿನಂತೆ ಹಂಚಿಕೆ ಮಾಡುವುದು ಉತ್ತಮ:\n\n**1. CapEx (ಉಪಕರಣಗಳು): ₹1,00,000 (ಒಟ್ಟು ಬಜೆಟ್‌ನ 20%)**\nCapEx ಎಂದರೆ ನಿಮ್ಮ ವ್ಯವಹಾರವನ್ನು ನಡೆಸಲು ಅಥವಾ ವಿಸ್ತರಿಸಲು ನೀವು ಖರೀದಿಸುವ ಭೌತಿಕ ಆಸ್ತಿಗಳು. \n* **ಹಂಚಿಕೆ:** \n  * ಹಾರ್ಡ್‌ವೇರ್ (ಲ್ಯಾಪ್‌ಟಾಪ್‌ಗಳು, ಡೆಸ್ಕ್‌ಟಾಪ್, ಪ್ರಿಂಟರ್): ₹50,000 - ₹60,000\n  * ಆಫೀಸ್ ಫರ್ನಿಚರ್ (ಮೇಜು, ಕುರ್ಚಿ): ₹20,000 - ₹25,000\n  * ಸಾಫ್ಟ್‌ವೇರ್ ಲೈಸೆನ್ಸ್ (ಒನ್-ಟೈಮ್): ₹10,000 - ₹15,000\n* **ಉದಾಹರಣೆ:** ನೀವು ಐಟಿ (IT) ಅಥವಾ ಡಿಸೈನ್ ಸ್ಟಾರ್ಟಪ್ ಆಗಿದ್ದರೆ, ಉತ್ತಮ ಗುಣಮಟ್ಟದ ಮ್ಯಾಕ್‌ಬುಕ್ (MacBook) ಮತ್ತು ಡೆಸ್ಕ್‌ಟಾಪ್ ಸೆಟಪ್ ಮಾಡುವುದು ಇಲ್ಲಿ ಮುಖ್ಯ.\n\n**2. OpEx (ಕಾರ್ಯಾಚರಣೆ ವೆಚ್ಚ): ₹4,00,000 (ಒಟ್ಟು ಬಜೆಟ್‌ನ 80%)**\nOpEx ಎಂದರೆ ವ್ಯವಹಾರವನ್ನು ಪ್ರತಿದಿನ ನಡೆಸಲು ಮತ್ತು ಬೆಳೆಸಲು ತಗಲುವ ನಿರಂತರ ವೆಚ್ಚಗಳು.\n* **ಹಂಚಿಕೆ:**\n  * ಕ್ಲೌಡ್ ಮತ್ತು ಟೆಕ್ ಇನ್ಫ್ರಾಸ್ಟ್ರಕ್ಚರ್ (AWS, Azure, Google Cloud): ₹50,000 - ₹75,000\n  * ಮಾರ್ಕೆಟಿಂಗ್ ಮತ್ತು ಸೇಲ್ಸ್: ₹1,00,000 - ₹1,50,000\n  * ಕಾನೂನು ಮತ್ತು ಅಕೌಂಟಿಂಗ್ (CA, ವಕೀಲರ ಶುಲ್ಕ): ₹25,000 - ₹30,000\n  * ಉದ್ಯೋಗಿಗಳ ವೇತನ (ಸಂಬಳ): ₹1,50,000 - ₹2,00,000\n  * ಕಚೇರಿ ಬಾಡಿಗೆ ಮತ್ತು ಯುಟಿಲಿಟೀಸ್: ₹50,000\n\n**ಸಲಹೆ:** \nನೀವು ಒಬ್ಬರೇ ಫೌಂಡರ್ ಆಗಿದ್ದರೆ, ಆರಂಭಿಕ ಹಂತದಲ್ಲಿ CapEx ಅನ್ನು ಇನ್ನಷ್ಟು ಕಡಿಮೆ (₹50,000) ಮಾಡಿ, ಆ ಹಣವನ್ನು ನಿಮ್ಮ ಸ್ವಂತ ಸಂಬಳಕ್ಕೆ (OpEx) ಬಳಸುವುದು ಹೆಚ್ಚು ಲಾಭದಾಯಕ. ಏಕೆಂದರೆ, ಸ್ಟಾರ್ಟಪ್‌ನಲ್ಲಿ \"ಕ್ಯಾಶ್ ಈಸ್ ಕಿಂಗ್\" (Cash is King). \n\nನಿಮಗೆ ನಿರ್ದಿಷ್ಟ ಉದ್ಯಮದ (ಉದಾಹರಣೆಗೆ: SaaS, ಇ-ಕಾಮರ್ಸ್, ಅಥವಾ ಕನ್ಸಲ್ಟೆನ್ಸಿ) ಬಗ್ಗೆ ನಿಖರವಾದ ಲೆಕ್ಕಾಚಾರ ಬೇಕಿದ್ದರೆ, ದಯವಿಟ್ಟು ತಿಳಿಸಿ.",
+      "latency_ms": 8827.19,
+      "cost_inr": 0.2905,
+      "tokens_input": 89,
+      "tokens_output": 616,
+      "tokens_total": 705,
+      "intent_score": 0.6,
+      "language_consistency_score": 1.0,
+      "business_terms_preserved": [
+        "OpEx (ಕಾರ್ಯಾಚರಣೆ ವೆಚ್ಚ)"
+      ],
+      "is_streaming_verified": false,
+      "passed": true,
+      "model_used": "sarvam-105b",
+      "provider_used": "sarvam",
+      "details": {
+        "matched_keywords": [
+          "CapEx",
+          "OpEx",
+          "ಬಜೆಟ್"
+        ],
+        "expected_keywords": [
+          "CapEx",
+          "OpEx",
+          "ಬಜೆಟ್",
+          "44%",
+          "56%"
+        ],
+        "all_business_terms": [
+          "CapEx (ಬಂಡವಾಳ ವೆಚ್ಚ)",
+          "OpEx (ಕಾರ್ಯಾಚರಣೆ ವೆಚ್ಚ)",
+          "ವರ್ಕಿಂಗ್ ಕ್ಯಾಪಿಟಲ್"
+        ]
+      }
+    },
+    {
+      "item_id": "hinglish-gst",
+      "language": "hi-IN",
+      "category": "tax_compliance",
+      "prompt": "Food delivery business ke liye GST composition scheme vs regular GST registration me kya difference hai?",
+      "response_text": "Food delivery business ke liye GST composition scheme aur regular GST registration ke beech ka difference kaafi significant hai, khaaskar agar aapka model B2B (business-to-business) ya B2C (business-to-consumer) hai. \n\nYahan dono ke beech ka detailed comparison hai:\n\n**1. Turnover Limit (Eligibility)**\n*   **Composition Scheme:** Agar aapka aggregate turnover pichle financial year mein ₹1.5 crore se kam hai (special category states ke liye ₹75 lakh), toh aap is scheme mein apply kar sakte hain.\n*   **Regular Scheme:** Isme koi turnover limit nahi hai. Agar aapka turnover ₹1.5 crore se zyada hai, toh aapko regular registration lena hi padega.\n\n**2. Tax Rate aur Input Tax Credit (ITC)**\n*   **Composition Scheme:** Isme aapko fixed rates par tax dena hota hai (jaise 5% ya 6%, state ke hisaab se). **Sabse bada drawback yeh hai ki aapko koi Input Tax Credit (ITC) claim karne ka right nahi hota.** Agar aap apne business ke liye koi packaging material, delivery vehicle, ya software khareedte hain, toh uska GST aapko wapas nahi milega.\n*   **Regular Scheme:** Aapko standard GST rates (Food delivery ke liye 18%) lagane hote hain. **Isme aapko full ITC claim karne ka right milta hai.** Aap apne business expenses ka tax wapas claim karke apni effective tax liability kam kar sakte hain.\n\n**3. Billing aur Compliance (Invoicing)**\n*   **Composition Scheme:** Aapko apne customers ko proper GST invoice issue karne ki zaroorat nahi hai. Aap ek 'Bill of Supply' issue kar sakte hain. \n*   **Regular Scheme:** Aapko apne customers ko proper GST-compliant invoices issue karne padenge.\n\n**4. Inter-State Supply (Cross-State Operations)**\n*   **Composition Scheme:** Aap sirf apne state ke andar (intra-state) supply kar sakte hain. Agar aapka food delivery business ek state se doosre state mein delivery karta hai, toh aap composition scheme use nahi kar sakte.\n*   **Regular Scheme:** Aap desh ke kisi bhi state mein apna food delivery business operate kar sakte hain.\n\n**5. E-commerce Operator (Zomato, Swiggy, Uber Eats)**\n*   **Composition Scheme:** Agar aap Zomato, Swiggy, ya Uber Eats jaise e-commerce operators ke platform par registered hain, toh aap composition scheme nahi le sakte. E-commerce operators ke liye regular GST registration mandatory hai.\n*   **Regular Scheme:** Yeh aapke liye zaroori hai.\n\n**6. GST Returns (Filing)**\n*   **Composition Scheme:** Compliance thoda simple hai. Aapko har quarter mein ek CMP-08 return file karna hota hai aur har 3 mahine mein tax pay karna hota hai.\n*   **Regular Scheme:** Yeh thoda complex hai. Aapko har mahine ya quarter mein GSTR-1 (sales) aur GSTR-3B (summary) file karna hota hai.\n\n**Food delivery business ke liye practical recommendation:**\nAgar aapka food delivery business **B2C** hai aur aapka turnover ₹1.5 crore se kam hai, toh aap composition scheme le sakte hain. Yeh aapke compliance ka kaam aasaan kar dega. \n\nLekin, agar aapka turnover ₹1.5 crore se zyada hai, aap **B2B** clients ko supply karte hain, aap e-commerce apps (Zomato/Swiggy) par registered hain, ya aapko ITC ka fayda chahiye, toh aapko **Regular GST Registration** hi lena chahiye.",
+      "latency_ms": 10468.17,
+      "cost_inr": 0.3647,
+      "tokens_input": 70,
+      "tokens_output": 787,
+      "tokens_total": 857,
+      "intent_score": 1.0,
+      "language_consistency_score": 0.95,
+      "business_terms_preserved": [
+        "Composition Scheme",
+        "Regular GST",
+        "Input Tax Credit (ITC)"
+      ],
+      "is_streaming_verified": false,
+      "passed": true,
+      "model_used": "sarvam-105b",
+      "provider_used": "sarvam",
+      "details": {
+        "matched_keywords": [
+          "GST",
+          "composition",
+          "regular",
+          "input tax credit"
+        ],
+        "expected_keywords": [
+          "GST",
+          "composition",
+          "regular",
+          "input tax credit"
+        ],
+        "all_business_terms": [
+          "Composition Scheme",
+          "Regular GST",
+          "Input Tax Credit (ITC)",
+          "Restaurant Service Rate"
+        ]
+      }
+    },
+    {
+      "item_id": "en-in-flagship",
+      "language": "en-IN",
+      "category": "flagship",
+      "prompt": "Summarize the core execution milestones for launching a dark kitchen in Hyderabad with ₹5,00,000 budget.",
+      "response_text": "**SALAAR** recommends the following core execution milestones for launching a dark kitchen in Hyderabad with a ₹5,00,000 (Five Lakhs INR) budget. \n\n**Phase 1: Legal & Operational Setup (Budget: ₹15,000 – ₹30,000)**\n*   **FSSAI Registration:** Complete basic FSSAI registration (required for annual turnover up to ₹12 Lakhs). \n*   **GST & Trade License:** Register for GST (mandatory for B2B and B2C above ₹20 Lakhs turnover) and obtain a local Trade License from the GHMC (Greater Hyderabad Municipal Corporation).\n*   **Business Structure:** Register as a Sole Proprietorship or LLP to limit liability.\n*   **Bank Account:** Open a current account for business transactions.\n\n**Phase 2: Location & Infrastructure (Budget: ₹2,00,000 – ₹3,00,000)**\n*   **Site Selection:** Secure a 400–600 sq. ft. commercial kitchen space in a high-density residential area (e.g., Gachibowli, Kondapur, or Miyapur) with a lockable storage area.\n*   **Security Deposit:** Pay 3 months’ rent as a security deposit.\n*   **Kitchen Equipment:** Purchase essential commercial appliances (commercial gas stoves, tandoors, prep tables, exhaust hoods, and basic utensils) on a 0% EMI or used equipment basis to conserve capital.\n*   **Interior & Hygiene:** Invest in commercial-grade exhaust systems, pest control, and basic modular kitchen setup.\n\n**Phase 3: Tech & Platform Integration (Budget: ₹30,000 – ₹50,000)**\n*   **Cloud Kitchen Software:** Subscribe to a cloud kitchen aggregator platform (e.g., Rebel Foods, OvenStory, or a white-label B2B SaaS like Petpooja/Posist) to manage orders, inventory, and delivery aggregators.\n*   **POS System:** Implement a digital POS and billing system.\n*   **Website & Social Media:** Set up a basic website or landing page and business profiles on Zomato, Swiggy, and Instagram.\n\n**Phase 4: Sourcing, Packaging & Compliance (Budget: ₹50,000 – ₹80,000)**\n*   **Vendor Tie-ups:** Establish contracts with local suppliers for raw materials (e.g., Guntur chillies, local spices, fresh produce).\n*   **Packaging:** Procure eco-friendly, leak-proof packaging and branded stickers (estimated ₹5,000–₹8,000).\n*   **POS Hardware:** Purchase thermal printers for order receipts.\n*   **Staffing:** Hire 2–3 part-time prep cooks and 1 delivery coordinator.\n\n**Phase 5: Launch & Marketing (Budget: ₹50,000 – ₹70,000)**\n*   **Soft Launch:** Launch on Swiggy and Zomato simultaneously to capture local demand.\n*   **Digital Marketing:** Allocate budget for targeted Instagram and Facebook ads focusing on the specific locality.\n*   **Launch Offers:** Provide introductory discounts (e.g., 20% off first order) to drive initial order volume and reviews.\n\n**Phase 6: Operations & Scale (Budget: ₹65,000 – ₹1,20,000)**\n*   **Working Capital:** Reserve funds for 1–2 months of rent, salaries, and raw material procurement.\n*   **Feedback Loop:** Monitor customer ratings on Zomato/Swiggy; target a 4.5+ rating to trigger algorithmic visibility.\n*   **Break-Even Target:** Aim to achieve operational break-even within 3 to 4 months by maintaining a 30–35% food cost and a 15–18% delivery aggregator fee.",
+      "latency_ms": 11428.71,
+      "cost_inr": 0.3964,
+      "tokens_input": 78,
+      "tokens_output": 855,
+      "tokens_total": 933,
+      "intent_score": 0.57,
+      "language_consistency_score": 0.95,
+      "business_terms_preserved": [
+        "Dark Kitchen",
+        "FSSAI",
+        "GHMC",
+        "Break-Even"
+      ],
+      "is_streaming_verified": false,
+      "passed": true,
+      "model_used": "sarvam-105b",
+      "provider_used": "sarvam",
+      "details": {
+        "matched_keywords": [
+          "FSSAI",
+          "break-even",
+          "30",
+          "60"
+        ],
+        "expected_keywords": [
+          "CapEx",
+          "OpEx",
+          "FSSAI",
+          "break-even",
+          "30",
+          "60",
+          "90"
+        ],
+        "all_business_terms": [
+          "Dark Kitchen",
+          "FSSAI",
+          "GHMC",
+          "Aggregator Onboarding",
+          "Break-Even"
+        ]
+      }
+    }
+  ]
+}

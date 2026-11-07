@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  quality:
+    name: Lint & test (SQLite)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements/dev.txt
+      - name: Lint
+        run: ruff check .
+      - name: Django system check
+        run: python manage.py check --settings=config.settings.test
+      - name: Migrations are complete
+        run: python manage.py makemigrations --check --dry-run --settings=config.settings.test
+      - name: Tests
+        run: pytest -q
+
+  postgres:
+    name: Schema on PostgreSQL
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: salaar
+          POSTGRES_PASSWORD: salaar
+          POSTGRES_DB: salaar
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U salaar"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DJANGO_SECRET_KEY: ci-only-secret
+      DATABASE_URL: postgres://salaar:salaar@localhost:5432/salaar
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements/dev.txt
+      - name: Migrate against PostgreSQL (creates the vector extension + HNSW index)
+        run: python manage.py migrate --settings=config.settings.dev
+      - name: Production deploy check (security gate)
+        env:
+          DJANGO_SETTINGS_MODULE: config.settings.prod
+          DJANGO_SECRET_KEY: k7Qm2xR9vLp4Tz8bNc3Wd6Yf1Jh5Gs0Ae2Ui4Oo6Pq8Sr1Tv3Wx5Yz7Bc9Df1Gh
+          DJANGO_DEBUG: "false"
+          DJANGO_ALLOWED_HOSTS: salaar.example.com
+          DATABASE_URL: postgres://user:pass@localhost:5432/salaar
+          SARVAM_API_KEY: test-key
+          RAZORPAY_KEY_ID: rzp_test
+          RAZORPAY_KEY_SECRET: secret
+          RAZORPAY_WEBHOOK_SECRET: whsec
+        run: python manage.py check --deploy --fail-level WARNING
+      - name: Answer-quality evaluation
+        run: python manage.py shell -c "from apps.ops.answer_eval import run_evaluation; r=run_evaluation(); print(r.as_dict()); raise SystemExit(0 if r.as_dict()['passed'] else 1)"
+      - name: Frontend scripts parse
+        run: cd frontend && npm run check --silent
+      - name: Retrieval evaluation on pgvector
+        run: python manage.py run_eval --settings=config.settings.dev
+
+  container:
+    name: Container builds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the image (no push)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/Dockerfile
+          push: false
+          load: true
+          tags: salaar-api:ci
+      - name: The image starts and passes its own gate
+        run: |
+          docker run --rm -d --name salaar-ci \
+            -e DJANGO_SETTINGS_MODULE=config.settings.test \
+            -e DJANGO_SECRET_KEY=ci-not-a-real-secret-but-long-enough-to-pass-checks-000 \
+            -e DJANGO_ALLOWED_HOSTS=localhost \
+            -e DATABASE_URL=sqlite:///tmp/ci.sqlite3 \
+            -e LLM_DEFAULT_PROVIDER=fake -e LLM_ALLOW_FAKE_FALLBACK=true \
+            salaar-api:ci sh -c "python manage.py migrate --noinput && python manage.py preflight"
+          docker wait salaar-ci
+          docker logs salaar-ci

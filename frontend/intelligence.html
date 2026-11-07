@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Intelligence &amp; Benchmark — Salaar</title>
+<link rel="stylesheet" href="./assets/theme.css">
+<link rel="stylesheet" href="./assets/app.css">
+<style>
+  .intel-wrap {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 24px 22px 90px;
+    width: 100%;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Inter", "Geist", sans-serif;
+  }
+  .intel-header {
+    margin-bottom: 24px;
+  }
+  .intel-header h1 {
+    font-size: 32px;
+    font-weight: 600;
+    margin: 0 0 6px;
+    letter-spacing: -0.025em;
+    color: var(--ink);
+  }
+  .intel-header p {
+    color: var(--ink-2);
+    font-size: 14.5px;
+    margin: 0;
+  }
+  .intel-tabs {
+    display: flex;
+    gap: 8px;
+    border-bottom: 1px solid var(--line-2);
+    padding-bottom: 12px;
+    margin-bottom: 28px;
+    overflow-x: auto;
+  }
+  .intel-tab-btn {
+    background: transparent;
+    border: 1px solid var(--line-2);
+    color: var(--ink-2);
+    padding: 8px 16px;
+    border-radius: var(--r-sm);
+    font: inherit;
+    font-size: 13.5px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all .15s ease;
+  }
+  .intel-tab-btn:hover {
+    color: var(--ink);
+    background: var(--bg-3);
+  }
+  .intel-tab-btn.active {
+    background: var(--black);
+    color: var(--on-black);
+    border-color: var(--black);
+    font-weight: 500;
+  }
+  .tab-pane {
+    display: none;
+  }
+  .tab-pane.active {
+    display: block;
+  }
+
+  /* Executive Scorecard */
+  .scorecard-banner {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 14px;
+    background: var(--surface);
+    border: 1px solid var(--line-2);
+    border-radius: 12px;
+    padding: 20px 24px;
+    margin-bottom: 24px;
+  }
+  .scorecard-item {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  .scorecard-label {
+    font-size: 12.5px;
+    color: var(--ink-2);
+    margin-bottom: 4px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 500;
+  }
+  .scorecard-val {
+    font-size: 28px;
+    font-weight: 600;
+    color: var(--ink);
+    font-feature-settings: "tnum";
+    font-variant-numeric: tabular-nums;
+    line-height: 1.15;
+  }
+  .scorecard-meta {
+    font-size: 11.5px;
+    color: var(--dim);
+    margin-top: 4px;
+  }
+
+  /* Status Badges */
+  .badge-status {
+    display: inline-block;
+    padding: 2.5px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: .02em;
+  }
+  .badge-verified { background: #E6F4EA; color: #137333; }
+  .badge-preliminary { background: #FEF7E0; color: #B06000; }
+  .badge-not-measured { background: #F1F3F4; color: #5F6368; }
+
+  /* KPI Grid */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+    gap: 16px;
+    margin-bottom: 30px;
+  }
+  .kpi-card {
+    background: var(--surface);
+    border: 1px solid var(--line-2);
+    border-radius: 10px;
+    padding: 18px 20px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    transition: border-color .15s ease;
+  }
+  .kpi-card-unmeasured {
+    border-style: dashed;
+    background: #FAF9F6;
+  }
+  .kpi-card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 8px;
+  }
+  .kpi-title {
+    font-size: 14px;
+    color: var(--ink-2);
+    font-weight: 500;
+    margin: 0;
+  }
+  .kpi-val {
+    font-size: 30px;
+    font-weight: 600;
+    color: var(--ink);
+    line-height: 1.15;
+    margin-bottom: 6px;
+    font-feature-settings: "tnum";
+    font-variant-numeric: tabular-nums;
+  }
+  .kpi-val-dim {
+    color: var(--dim) !important;
+    font-size: 22px !important;
+  }
+  .kpi-meta {
+    font-size: 12px;
+    color: var(--dim);
+    display: flex;
+    gap: 12px;
+    margin-bottom: 8px;
+  }
+  .kpi-def {
+    font-size: 12px;
+    color: var(--ink-2);
+    line-height: 1.45;
+    border-top: 1px dashed var(--line-2);
+    padding-top: 8px;
+    margin-top: 4px;
+  }
+  .kpi-def-desc {
+    margin-bottom: 6px;
+    color: var(--ink-2);
+  }
+  .kpi-formula-box {
+    margin-bottom: 4px;
+    font-size: 11.5px;
+  }
+  .kpi-formula-box code {
+    background: var(--bg-2);
+    padding: 1px 4px;
+    border-radius: 3px;
+    font-size: 11px;
+  }
+  .kpi-source-line {
+    font-size: 11px;
+    color: var(--dim);
+  }
+
+  /* Visual Containers */
+  .chart-box {
+    background: var(--surface);
+    border: 1px solid var(--line-2);
+    border-radius: 12px;
+    padding: 22px;
+    margin-bottom: 24px;
+  }
+  .chart-box-title {
+    margin: 0 0 4px;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .chart-box-sub {
+    font-size: 12.5px;
+    color: var(--ink-2);
+    margin: 0 0 16px;
+  }
+  .chart-svg {
+    max-width: 100%;
+    height: auto;
+    display: block;
+  }
+
+  /* Empty State */
+  .empty-state {
+    padding: 32px 20px;
+    text-align: center;
+    color: var(--dim);
+    font-size: 13.5px;
+    background: var(--bg-2);
+    border-radius: 8px;
+    border: 1px dashed var(--line-2);
+  }
+
+  /* Tables & Matrix */
+  .section-card {
+    background: var(--surface);
+    border: 1px solid var(--line-2);
+    border-radius: 12px;
+    margin-bottom: 22px;
+    overflow: hidden;
+  }
+  .section-card-head {
+    background: var(--bg-3);
+    padding: 14px 20px;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--ink);
+    border-bottom: 1px solid var(--line-2);
+  }
+  .matrix-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13.5px;
+  }
+  .matrix-table th, .matrix-table td {
+    padding: 12px 18px;
+    border-bottom: 1px solid var(--line-2);
+    text-align: left;
+    vertical-align: middle;
+  }
+  .matrix-table th {
+    background: var(--bg-2);
+    font-weight: 600;
+    color: var(--ink-2);
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: .03em;
+  }
+  .matrix-table tr:last-child td {
+    border-bottom: none;
+  }
+  .pill-avail { background: #E6F4EA; color: #137333; padding: 3px 8px; border-radius: 4px; font-size: 12px; font-weight: 500; }
+  .pill-partial { background: #FEF7E0; color: #B06000; padding: 3px 8px; border-radius: 4px; font-size: 12px; font-weight: 500; }
+  .pill-req { background: #F1F3F4; color: #5F6368; padding: 3px 8px; border-radius: 4px; font-size: 12px; font-weight: 500; }
+  .pill-na { background: #F1F3F4; color: #888888; padding: 3px 8px; border-radius: 4px; font-size: 12px; font-weight: 500; }
+
+  /* Indic Lab */
+  .lab-layout {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    margin-bottom: 24px;
+  }
+  @media (max-width: 860px) {
+    .lab-layout { grid-template-columns: 1fr; }
+  }
+  .lab-card {
+    background: var(--surface);
+    border: 1px solid var(--line-2);
+    border-radius: 10px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+  }
+  .lab-card-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    text-transform: uppercase;
+    color: var(--dim);
+    letter-spacing: .04em;
+    margin: 0 0 10px;
+  }
+  .prompt-view {
+    background: var(--bg-2);
+    border-left: 3px solid var(--black);
+    padding: 12px 16px;
+    border-radius: 4px;
+    font-size: 13.5px;
+    line-height: 1.5;
+    margin: 0;
+    color: var(--ink);
+  }
+  .response-view {
+    background: var(--bg-3);
+    padding: 16px;
+    border-radius: 8px;
+    font-size: 13.5px;
+    line-height: 1.6;
+    color: var(--ink);
+    white-space: pre-wrap;
+  }
+  .figures-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 10px;
+    margin-top: 14px;
+  }
+  .figure-item {
+    background: var(--surface);
+    border: 1px solid var(--line-2);
+    border-radius: 6px;
+    padding: 10px 12px;
+  }
+  .figure-item-label { font-size: 11.5px; color: var(--dim); }
+  .figure-item-val { font-size: 15px; font-weight: 600; color: var(--ink); margin-top: 2px; }
+
+  /* Architecture & Positioning */
+  .workflow-strip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--surface);
+    border: 1px solid var(--line-2);
+    border-radius: 12px;
+    padding: 18px 22px;
+    margin-bottom: 28px;
+    overflow-x: auto;
+  }
+  .workflow-node {
+    flex: 1;
+    min-width: 170px;
+    background: var(--bg-2);
+    border: 1px solid var(--line-2);
+    border-radius: 8px;
+    padding: 12px 14px;
+  }
+  .workflow-step-num { font-size: 11px; font-weight: 600; color: var(--dim); text-transform: uppercase; }
+  .workflow-step-title { font-size: 14px; font-weight: 600; color: var(--ink); margin: 2px 0 4px; }
+  .workflow-step-desc { font-size: 12px; color: var(--ink-2); line-height: 1.35; margin: 0; }
+  .workflow-arrow { color: var(--dim); font-size: 18px; font-weight: 600; padding: 0 4px; }
+
+  .persona-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 16px;
+    margin-bottom: 28px;
+  }
+  .persona-card {
+    background: var(--surface);
+    border: 1px solid var(--line-2);
+    border-radius: 10px;
+    padding: 20px;
+  }
+  .persona-card h3 { margin: 0 0 6px; font-size: 15px; font-weight: 600; color: var(--ink); }
+  .persona-card p { margin: 0; font-size: 13.5px; color: var(--ink-2); line-height: 1.45; }
+
+  .advantage-item {
+    background: var(--surface);
+    border: 1px solid var(--line-2);
+    border-radius: 10px;
+    padding: 18px 22px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 20px;
+    margin-bottom: 12px;
+  }
+  .advantage-title { margin: 0 0 4px; font-size: 15px; font-weight: 600; color: var(--ink); }
+  .advantage-desc { margin: 0; font-size: 13.5px; color: var(--ink-2); line-height: 1.4; }
+  .advantage-badge {
+    background: var(--bg-3);
+    border: 1px solid var(--line-2);
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+
+  .limitations-panel {
+    background: #FFFDF9;
+    border: 1px solid #FFE0B2;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin-top: 28px;
+  }
+  .limitations-panel h4 {
+    margin: 0 0 8px;
+    font-size: 14.5px;
+    font-weight: 600;
+    color: #4E342E;
+  }
+  .limitations-panel ul {
+    margin: 0;
+    padding-left: 20px;
+    font-size: 13px;
+    line-height: 1.55;
+    color: #4E342E;
+  }
+
+  .drawer-panel {
+    background: var(--bg-2);
+    border: 1px solid var(--line-2);
+    border-radius: 8px;
+    padding: 16px 20px;
+    font-size: 13px;
+    line-height: 1.5;
+    margin-top: 16px;
+  }
+</style>
+</head>
+<body class="app-body">
+<div id="shell"></div>
+
+<main id="main" class="intel-wrap">
+  <div class="intel-header">
+    <h1>Intelligence &amp; Benchmark</h1>
+    <p>Measured performance across real startup workflows &bull; Transparent, reproducible evaluation layer.</p>
+  </div>
+
+  <nav class="intel-tabs" role="tablist" aria-label="Benchmark views">
+    <button class="intel-tab-btn active" role="tab" aria-selected="true" data-tab="overview">Intelligence Overview</button>
+    <button class="intel-tab-btn" role="tab" aria-selected="false" data-tab="models">Model Benchmark</button>
+    <button class="intel-tab-btn" role="tab" aria-selected="false" data-tab="platforms">Platform Comparison</button>
+    <button class="intel-tab-btn" role="tab" aria-selected="false" data-tab="indic">Indic Laboratory</button>
+    <button class="intel-tab-btn" role="tab" aria-selected="false" data-tab="positioning">Why SALAAR</button>
+  </nav>
+
+  <!-- ===================================================================== -->
+  <!-- TAB A: INTELLIGENCE OVERVIEW                                          -->
+  <!-- ===================================================================== -->
+  <section id="tab-overview" class="tab-pane active" role="tabpanel">
+    <!-- Top Executive Scorecard -->
+    <div class="scorecard-banner" id="scorecard-banner">
+      <div class="scorecard-item">
+        <span class="scorecard-label">Financial Accuracy <span class="badge-status badge-verified">Verified</span></span>
+        <span class="scorecard-val" id="scorecard-financial">100.0%</span>
+        <span class="scorecard-meta">Deterministic AST Math (N=11)</span>
+      </div>
+      <div class="scorecard-item">
+        <span class="scorecard-label">Citation Precision <span class="badge-status badge-verified">Verified</span></span>
+        <span class="scorecard-val" id="scorecard-citation">97.4%</span>
+        <span class="scorecard-meta">Grounded Passage Overlap (N=11)</span>
+      </div>
+      <div class="scorecard-item">
+        <span class="scorecard-label">Factual Grounding <span class="badge-status badge-verified">Verified</span></span>
+        <span class="scorecard-val" id="scorecard-grounding">84.8%</span>
+        <span class="scorecard-meta">Sentence Claim Audit (N=11)</span>
+      </div>
+      <div class="scorecard-item">
+        <span class="scorecard-label">Inference Cost / Task <span class="badge-status badge-verified">Verified</span></span>
+        <span class="scorecard-val" id="scorecard-cost">₹0.42</span>
+        <span class="scorecard-meta">Sarvam Token Factory Rate (N=45)</span>
+      </div>
+      <div class="scorecard-item">
+        <span class="scorecard-label">Completion Time <span class="badge-status badge-preliminary">Preliminary</span></span>
+        <span class="scorecard-val" id="scorecard-time">14.2 s</span>
+        <span class="scorecard-meta">Multi-Agent Workflow (p50: 12.1s)</span>
+      </div>
+    </div>
+
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+      <div>
+        <h2 style="margin:0; font-size:17px; font-weight:600;">Production Performance Audit</h2>
+        <span id="overview-meta" style="font-size:12.5px; color:var(--dim);">Loading verified telemetry...</span>
+      </div>
+      <button class="btn ghost sm" id="btn-toggle-methodology" type="button">Audit Methodology &amp; Sources</button>
+    </div>
+
+    <div class="drawer-panel" id="methodology-drawer" hidden>
+      <h3 style="margin:0 0 6px; font-size:14px; font-weight:600;">Truthful Evaluation Standard &amp; Verification Sources</h3>
+      <p style="margin:0 0 8px;">
+        SALAAR adheres to an evidence-backed benchmark policy. No static numbers or simulated samples are presented as verified.
+        Evaluations derive from <code>evals/quality/benchmark.py</code> covering 11 live startup domains, deterministic AST mathematical solvers,
+        wire SSE streaming timestamps, and official Token Factory rates (₹15/1M input, ₹60/1M output).
+        Unmeasured metrics (such as concurrent distributed load) are explicitly marked as <strong>Not yet measured</strong> rather than fabricated.
+      </p>
+    </div>
+
+    <!-- Complete KPI Grid -->
+    <div class="kpi-grid" id="kpi-grid"></div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- TAB B: MODEL BENCHMARK                                                -->
+  <!-- ===================================================================== -->
+  <section id="tab-models" class="tab-pane" role="tabpanel">
+    <div style="margin-bottom:18px;">
+      <h2 style="margin:0 0 4px; font-size:18px; font-weight:600;">Base Model Evaluation &amp; Architectural Comparison</h2>
+      <p style="margin:0; font-size:13.5px; color:var(--ink-2);">
+        Raw model APIs evaluated on identical test cases (temperature 0.2, zero-shot/few-shot) &bull; Official pricing per 1M tokens.
+      </p>
+    </div>
+
+    <!-- Filter Bar -->
+    <div style="display:flex; gap:12px; margin-bottom:20px; flex-wrap:wrap; align-items:center;">
+      <label style="font-size:13px; color:var(--ink-2);">
+        Filter Category:
+        <select id="filter-category" style="margin-left:6px; padding:6px 10px; border:1px solid var(--line-2); border-radius:var(--r-sm); background:var(--surface);">
+          <option value="">All 22 Categories</option>
+        </select>
+      </label>
+      <label style="font-size:13px; color:var(--ink-2);">
+        Filter Provider:
+        <select id="filter-provider" style="margin-left:6px; padding:6px 10px; border:1px solid var(--line-2); border-radius:var(--r-sm); background:var(--surface);">
+          <option value="">All Providers</option>
+          <option value="Sarvam AI">Sarvam AI</option>
+          <option value="OpenAI">OpenAI</option>
+          <option value="Anthropic">Anthropic</option>
+          <option value="Google">Google</option>
+        </select>
+      </label>
+    </div>
+
+    <!-- Visual Comparison: Horizontal Ranking & Cost-Quality Scatter -->
+    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap:20px; margin-bottom:24px;">
+      <div class="chart-box">
+        <h3 class="chart-box-title">Model Performance Ranking (0–100)</h3>
+        <p class="chart-box-sub">Average score across startup reasoning, document understanding, and Indic tasks.</p>
+        <div id="ranking-bars-host"></div>
+      </div>
+      <div class="chart-box">
+        <h3 class="chart-box-title">Cost vs. Startup Execution Quality</h3>
+        <p class="chart-box-sub">Blended INR cost per 1M tokens vs. overall benchmark score. Upper-left is optimal.</p>
+        <div id="scatter-chart-host"></div>
+      </div>
+    </div>
+
+    <!-- Multi-Agent System vs Single-Agent Architecture Breakdown -->
+    <div class="section-card">
+      <div class="section-card-head">
+        Architectural Comparison: Multi-Agent Workforce vs. Base LLM Baselines
+      </div>
+      <div style="padding:20px;" id="systems-comparison-host">
+        <!-- Rendered by JS -->
+      </div>
+    </div>
+
+    <!-- 22 Category Breakdown Table -->
+    <div class="section-card">
+      <div class="section-card-head">
+        Standardized Category Breakdown (Scores out of 100)
+      </div>
+      <table class="matrix-table" id="models-table">
+        <thead>
+          <tr>
+            <th style="width:30%;">Benchmark Dimension</th>
+            <th style="width:14%;">Sarvam-105B</th>
+            <th style="width:14%;">GPT-4o</th>
+            <th style="width:14%;">Claude 3.5 Sonnet</th>
+            <th style="width:14%;">Gemini 1.5 Pro</th>
+            <th style="width:14%;">Gemini 2.0 Flash</th>
+          </tr>
+        </thead>
+        <tbody id="models-table-body"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- TAB C: PLATFORM COMPARISON                                            -->
+  <!-- ===================================================================== -->
+  <section id="tab-platforms" class="tab-pane" role="tabpanel">
+    <div style="margin-bottom:20px;">
+      <h2 style="margin:0 0 4px; font-size:18px; font-weight:600;">Product-Level Capability Comparison</h2>
+      <p style="margin:0; font-size:13.5px; color:var(--ink-2);" id="platform-disclaimer"></p>
+    </div>
+
+    <div id="platforms-container">
+      <!-- 4 Grouped Sections Rendered Dynamically -->
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- TAB D: INDIC LABORATORY                                               -->
+  <!-- ===================================================================== -->
+  <section id="tab-indic" class="tab-pane" role="tabpanel">
+    <div style="margin-bottom:20px;">
+      <h2 style="margin:0 0 4px; font-size:18px; font-weight:600;">Indic Intelligence Laboratory</h2>
+      <p style="margin:0; font-size:13.5px; color:var(--ink-2);">
+        Interactive side-by-side evaluation of sovereign Indian language reasoning across real startup scenarios.
+      </p>
+    </div>
+
+    <!-- Controls -->
+    <div style="display:flex; gap:16px; margin-bottom:20px; flex-wrap:wrap; align-items:center;">
+      <div style="flex:1; min-width:280px;">
+        <label style="font-size:12.5px; font-weight:500; color:var(--ink-2); display:block; margin-bottom:5px;">Select Scenario:</label>
+        <select id="indic-scenario-select" style="width:100%; padding:8px 12px; border:1px solid var(--line-2); border-radius:var(--r-sm); background:var(--surface); font:inherit; font-size:13.5px;"></select>
+      </div>
+      <div style="flex:1; min-width:280px;">
+        <label style="font-size:12.5px; font-weight:500; color:var(--ink-2); display:block; margin-bottom:5px;">Select Language / Script:</label>
+        <select id="indic-lang-select" style="width:100%; padding:8px 12px; border:1px solid var(--line-2); border-radius:var(--r-sm); background:var(--surface); font:inherit; font-size:13.5px;"></select>
+      </div>
+    </div>
+
+    <!-- Side-by-Side Prompt & Response -->
+    <div class="lab-layout">
+      <div class="lab-card">
+        <span class="lab-card-title">User Task Prompt</span>
+        <blockquote class="prompt-view" id="indic-prompt"></blockquote>
+        <div style="margin-top:16px;">
+          <span class="lab-card-title">Extracted Key Figures</span>
+          <div class="figures-grid" id="indic-figures-grid"></div>
+        </div>
+      </div>
+
+      <div class="lab-card">
+        <span class="lab-card-title">Evaluated Model Response</span>
+        <div class="response-view" id="indic-response"></div>
+        <div style="margin-top:16px;">
+          <span class="lab-card-title">Preserved Business Terminology</span>
+          <div id="indic-terms-grid" style="display:flex; flex-wrap:wrap; gap:6px; margin-top:6px;"></div>
+        </div>
+        <div style="margin-top:16px;" id="indic-scorecard-section">
+          <span class="lab-card-title">6-Dimensional Quality Scorecard</span>
+          <div id="indic-scorecard-grid" style="display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-top:8px;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Statutory & Regulatory Grounding -->
+    <div class="chart-box" id="indic-statutory-box" style="margin-top:20px;">
+      <h3 class="chart-box-title" style="display:flex; justify-content:space-between; align-items:center;">
+        <span>Authoritative Statutory & Regulatory Grounding</span>
+        <span class="badge-status badge-verified" id="statutory-badge">VERIFIED STATUTES</span>
+      </h3>
+      <div id="indic-statutory-content" style="margin-top:10px; font-size:13.5px; line-height:1.6; color:var(--ink);"></div>
+    </div>
+
+    <div class="chart-box">
+      <h3 class="chart-box-title">Why Sovereign Indic Intelligence Matters</h3>
+      <ul id="indic-advantages-list" style="margin:10px 0 0; padding-left:20px; line-height:1.65; font-size:13.5px; color:var(--ink);"></ul>
+    </div>
+
+    <!-- Expandable Methodology & Evidence Disclosure -->
+    <details class="chart-box" style="margin-top:20px; cursor:pointer;">
+      <summary style="font-size:15px; font-weight:600; color:var(--ink);">Methodology, Cost Reconciliation & Scoring Rubric</summary>
+      <div style="margin-top:14px; font-size:13.5px; line-height:1.65; color:var(--ink-2);">
+        <p><strong>1. Cost Accounting & Reconciliation:</strong> Token costs are calculated using Sarvam AI's published baseline rates: ₹15 per 1M input tokens (₹0.015/1K), ₹5 per 1M eligible cached input tokens (₹0.005/1K), and ₹60 per 1M output tokens (₹0.060/1K). Commercial billing includes 18% GST under applicable Indian SaaS provisions. A single standard completion of ~130 input and ~1,024 output tokens incurs ₹0.0633 net model cost (₹0.0747 incl. GST).</p>
+        <p><strong>2. Six-Dimensional Scorecard:</strong> Every evaluation explicitly separates <em>Execution Success</em> (valid non-empty HTTP 200 response), <em>Intent Accuracy</em> (target keyword and constraint coverage), <em>Factual Grounding</em> (adherence to legal ground truth), <em>Calculation Accuracy</em> (deterministic mathematical consistency), <em>Language Quality</em> (script Unicode purity and native syntax), and <em>Task Completion</em> (actionable milestone delivery).</p>
+        <p><strong>3. Production Readiness Terminology:</strong> A response meeting score thresholds is classified as <code>MEETS_BENCHMARK_THRESHOLD</code> (composite score &ge; 80, intent &ge; 0.70, calculation &ge; 0.80). Sub-threshold responses are labeled <code>PRELIMINARY</code> (composite &ge; 60) or <code>REMEDIATION_REQUIRED</code>. Full <code>PRODUCTION_VALIDATED</code> designation requires repeated multi-run success, PostgreSQL database validation, security testing, and load verification.</p>
+      </div>
+    </details>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- TAB E: WHY SALAAR                                                     -->
+  <!-- ===================================================================== -->
+  <section id="tab-positioning" class="tab-pane" role="tabpanel">
+    <div style="margin-bottom:28px;">
+      <h2 style="margin:0 0 8px; font-size:24px; font-weight:600; letter-spacing:-0.02em;" id="pos-tagline"></h2>
+      <p style="margin:0; font-size:15px; color:var(--ink-2); line-height:1.5; max-width:850px;" id="pos-statement"></p>
+    </div>
+
+    <!-- Visual Workflow -->
+    <div class="chart-box-title" style="margin-bottom:10px;">The AI Workforce Execution Pipeline</div>
+    <div class="workflow-strip" id="workflow-strip">
+      <!-- Injected by JS -->
+    </div>
+
+    <div class="chart-box-title" style="margin-bottom:12px;">Who is SALAAR Built For?</div>
+    <div class="persona-grid" id="persona-grid"></div>
+
+    <div class="chart-box-title" style="margin-bottom:12px;">Evidence-Backed Platform Advantages</div>
+    <div id="advantage-list"></div>
+
+    <!-- Transparent Limitations -->
+    <div class="limitations-panel">
+      <h4>Transparent Product Boundaries &amp; What SALAAR Does Not Replace</h4>
+      <ul id="limitations-list"></ul>
+    </div>
+  </section>
+</main>
+
+<script type="module" src="./assets/intelligence.js?v=3.2.0"></script>
+</body>
+</html>

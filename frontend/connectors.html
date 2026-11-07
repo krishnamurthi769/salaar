@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Connectors — Salaar</title>
+  <link rel="stylesheet" href="./assets/theme.css">
+  <link rel="stylesheet" href="./assets/app.css">
+</head>
+<body class="app-body" data-page="connectors">
+  <div id="shell"></div>
+  <div class="engine-strip" id="engine-strip" aria-label="Engine status"></div>
+
+  <main class="page" id="main">
+    <h1>Connectors</h1>
+    <p class="lead">What Salaar reads. A connected source is fetched on a schedule, and
+      every answer that uses it carries the date it was published.</p>
+
+    <table class="tbl">
+      <caption class="sr-only">Connected sources</caption>
+      <thead>
+        <tr>
+          <th scope="col">Source</th><th scope="col">Kind</th><th scope="col">Scope</th>
+          <th scope="col">Status</th><th scope="col">Items</th><th scope="col">Last run</th>
+          <th scope="col"></th>
+        </tr>
+      </thead>
+      <tbody id="sources-body"></tbody>
+    </table>
+
+    <h2 class="h2">Connect a source</h2>
+    <form class="upload" id="connect">
+      <label>
+        Name
+        <input type="text" name="name" required placeholder="ecosystem-news">
+      </label>
+      <label>
+        Kind
+        <select name="kind">
+          <option value="rss">RSS or Atom feed</option>
+          <option value="json_api">JSON API</option>
+          <option value="file_drop">A folder of files</option>
+        </select>
+      </label>
+      <label>
+        URL
+        <input type="text" name="url" id="source-url" placeholder="https://example.com/feed.xml">
+        <input type="text" name="directory" id="source-directory" hidden
+               placeholder="D:\\feeds\\ecosystem-news">
+      </label>
+      <div>
+        <button class="btn" type="submit">Connect</button>
+        <span class="muted small" id="connect-status" role="status" aria-live="polite"></span>
+      </div>
+      <p class="muted small">
+        An administrator's connector joins the shared corpus every account can read.
+        Your own connector stays private to you.
+      </p>
+    </form>
+  </main>
+
+  <script src="./assets/config.js"></script>
+  <script type="module" src="./assets/ui.js"></script>
+  <script type="module" src="./assets/connectors.js"></script>
+</body>
+</html>

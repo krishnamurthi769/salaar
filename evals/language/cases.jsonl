@@ -1,0 +1,20 @@
+{"id": "language-001", "ask": "నా టీ షాప్ హైదరాబాద్‌లో మొదలు పెట్టాలా", "expect_language": "te-IN"}
+{"id": "language-002", "ask": "వరంగల్‌లో కిరాణా దుకాణం ఎలా మొదలు పెట్టాలి", "expect_language": "te-IN"}
+{"id": "language-003", "ask": "मेरी चाय की दुकान के लिए कितना पैसा चाहिए", "expect_language": "hi-IN"}
+{"id": "language-004", "ask": "वारंगल में किराना स्टोर शुरू करना चाहिए क्या", "expect_language": "hi-IN"}
+{"id": "language-005", "ask": "என் தேநீர் கடையை எப்படி தொடங்குவது", "expect_language": "ta-IN"}
+{"id": "language-006", "ask": "சென்னையில் ஒரு கடை தொடங்கலாமா", "expect_language": "ta-IN"}
+{"id": "language-007", "ask": "ನನ್ನ ಚಹಾ ಅಂಗಡಿ ಎಷ್ಟು ಬಂಡವಾಳ ಬೇಕು", "expect_language": "kn-IN"}
+{"id": "language-008", "ask": "ಬೆಂಗಳೂರಿನಲ್ಲಿ ಒಂದು ಅಂಗಡಿ ತೆರೆಯಬಹುದೇ", "expect_language": "kn-IN"}
+{"id": "language-009", "ask": "എന്റെ ചായക്കട തുടങ്ങാൻ എത്ര പണം വേണം", "expect_language": "ml-IN"}
+{"id": "language-010", "ask": "കൊച്ചിയിൽ ഒരു കട തുടങ്ങാമോ", "expect_language": "ml-IN"}
+{"id": "language-011", "ask": "আমার চায়ের দোকান শুরু করতে কত টাকা লাগবে", "expect_language": "bn-IN"}
+{"id": "language-012", "ask": "কলকাতায় একটি দোকান খোলা উচিত কি", "expect_language": "bn-IN"}
+{"id": "language-013", "ask": "माझ्या चहाच्या दुकानासाठी किती पैसे लागतील", "expect_language": "mr-IN"}
+{"id": "language-014", "ask": "पुण्यात दुकान सुरू करावे का", "expect_language": "mr-IN"}
+{"id": "language-015", "ask": "મારી ચાની દુકાન માટે કેટલા પૈસા જોઈએ", "expect_language": "gu-IN"}
+{"id": "language-016", "ask": "અમદાવાદમાં દુકાન ખોલવી જોઈએ", "expect_language": "gu-IN"}
+{"id": "language-017", "ask": "ਮੇਰੀ ਚਾਹ ਦੀ ਦੁਕਾਨ ਲਈ ਕਿੰਨੇ ਪੈਸੇ ਚਾਹੀਦੇ ਹਨ", "expect_language": "pa-IN"}
+{"id": "language-018", "ask": "ਲੁਧਿਆਣਾ ਵਿੱਚ ਦੁਕਾਨ ਖੋਲ੍ਹਣੀ ਚਾਹੀਦੀ ਹੈ", "expect_language": "pa-IN"}
+{"id": "language-019", "ask": "Is a tea stall in Warangal worth starting", "expect_language": "en-IN"}
+{"id": "language-020", "ask": "What does it cost to open a kirana store", "expect_language": "en-IN"}

@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Missions — Salaar</title>
+<link rel="stylesheet" href="./assets/theme.css">
+<link rel="stylesheet" href="./assets/app.css">
+</head>
+<body>
+<div id="shell"></div>
+
+<main id="main" class="wrap">
+  <div class="page-head">
+    <div>
+      <h1>Missions</h1>
+      <p class="sub">
+        An objective, worked by your agents. Nothing is finished until you say it is.
+      </p>
+    </div>
+  </div>
+
+  <div class="mission-layout">
+    <!-- ------------------------------------------------------- new mission -->
+    <section class="card mission-new">
+      <h2 class="card-title">Start a mission</h2>
+      <form id="new-mission" novalidate>
+        <label class="field">
+          <span>What do you want done?</span>
+          <input type="text" id="m-title" required
+                 placeholder="Open a second tea counter">
+        </label>
+        <label class="field">
+          <span>Say it in your own words</span>
+          <textarea id="m-objective" rows="4" required
+                    placeholder="I want to open a second counter near the bus stand. I have about 1.5 lakh and I sell 80 cups a day at 15 rupees."></textarea>
+        </label>
+        <div class="field-row two">
+          <label class="field">
+            <span>Where</span>
+            <input type="text" id="m-location" placeholder="Warangal, Telangana">
+          </label>
+          <label class="field">
+            <span>What kind of business</span>
+            <input type="text" id="m-business" placeholder="Tea counter">
+          </label>
+        </div>
+        <div class="form-actions">
+          <button class="btn" type="submit" id="m-create">Create the mission</button>
+        </div>
+        <p class="form-error" id="m-error" role="alert" hidden></p>
+      </form>
+    </section>
+
+    <!-- ------------------------------------------------------- the list -->
+    <section class="mission-list">
+      <h2 class="card-title">Your missions</h2>
+      <ul id="missions" class="missions"></ul>
+      <p class="empty" id="missions-empty">No missions yet. Start one on the left.</p>
+    </section>
+  </div>
+
+  <!-- ------------------------------------------------------- the detail -->
+  <section class="card mission-detail" id="detail" hidden>
+    <div class="detail-head">
+      <div>
+        <h2 id="d-title">—</h2>
+        <p class="detail-sub" id="d-objective"></p>
+      </div>
+      <span class="badge" id="d-status">—</span>
+    </div>
+
+    <ol class="plan" id="d-plan"></ol>
+
+    <div class="detail-actions" id="d-actions"></div>
+
+    <div class="draft" id="d-draft" hidden>
+      <h3 id="d-draft-title">Draft</h3>
+      <div class="draft-body" id="d-draft-body"></div>
+      <div class="approve-row" id="approve-row" hidden>
+        <p class="approve-note">
+          This is a draft. Nothing final exists until you approve it.
+        </p>
+        <button class="btn" type="button" id="approve">Approve it</button>
+        <button class="btn ghost" type="button" id="reject">Send it back</button>
+      </div>
+    </div>
+
+    <div class="timeline" id="d-events"></div>
+  </section>
+</main>
+
+<script type="module">
+  import { mountShell, toast } from "./assets/ui.js";
+  import { renderMarkdown } from "./assets/markdown.js";
+  import {
+    isSignedIn, listMissions, createMission, runMission, getMission,
+    approveMission, rejectMission, missionDocument,
+  } from "./assets/api.js";
+
+  mountShell({ active: "missions" });
+  if (!isSignedIn()) location.replace("./login.html");
+
+  const $ = (id) => document.getElementById(id);
+  let current = null;
+
+  const STATUS_LABEL = {
+    draft: "Draft", planning: "Planned", running: "Working",
+    awaiting_approval: "Waiting for you", completed: "Approved",
+    rejected: "Sent back", failed: "Failed",
+  };
+
+  function money(n) { return String(n ?? ""); }
+
+  async function refresh() {
+    try {
+      const data = await listMissions();
+      const list = data.missions ?? [];
+      $("missions-empty").hidden = list.length > 0;
+      $("missions").innerHTML = list.map((m) => `
+        <li>
+          <button class="mission-row" type="button" data-id="${m.id}">
+            <span class="mission-name">${escape(m.title)}</span>
+            <span class="badge small ${m.needs_approval ? "warn" : ""}">
+              ${STATUS_LABEL[m.status] ?? m.status}
+            </span>
+          </button>
+        </li>`).join("");
+      $("missions").querySelectorAll("[data-id]").forEach((b) => {
+        b.addEventListener("click", () => open(b.dataset.id));
+      });
+    } catch {
+      /* the list is not worth an error toast on first load */
+    }
+  }
+
+  async function open(id) {
+    try {
+      current = await getMission(id);
+    } catch {
+      toast("Could not open that mission.", "error");
+      return;
+    }
+    render();
+  }
+
+  function render() {
+    const m = current;
+    if (!m) return;
+    $("detail").hidden = false;
+    $("d-title").textContent = m.title;
+    $("d-objective").textContent = m.objective;
+    $("d-status").textContent = STATUS_LABEL[m.status] ?? m.status;
+    $("d-status").className = `badge ${m.needs_approval ? "warn" : ""}`;
+
+    $("d-plan").innerHTML = (m.plan ?? []).map((step) => `
+      <li><strong>${escape(step.agent)}</strong> — ${escape(step.purpose)}</li>`).join("");
+
+    // What the person can do next, and nothing more.
+    const actions = [];
+    if (m.status === "planning" || m.status === "draft") {
+      actions.push('<button class="btn" id="run">Run it</button>');
+    }
+    if (m.status === "completed") {
+      actions.push('<button class="btn" id="download">Download the document</button>');
+    }
+    $("d-actions").innerHTML = actions.join("");
+
+    if ($("run")) $("run").addEventListener("click", doRun);
+    if ($("download")) $("download").addEventListener("click", doDownload);
+
+    const hasText = Boolean(m.draft || m.deliverable);
+    $("d-draft").hidden = !hasText;
+    $("d-draft-title").textContent = m.status === "completed" ? "The document" : "Draft";
+    $("d-draft-body").innerHTML = renderMarkdown(m.deliverable || m.draft || "");
+    // A decision already made is not a decision to make again.
+    $("approve-row").hidden = !m.needs_approval;
+
+    $("d-events").innerHTML = (m.events ?? []).map((e) => `
+      <div class="event"><span class="event-kind">${escape(e.kind)}</span>
+      <span>${escape(e.label || "")}</span></div>`).join("");
+  }
+
+  async function doRun() {
+    const button = $("run");
+    button.disabled = true;
+    button.textContent = "Working…";
+    try {
+      current = await runMission(current.id);
+      toast("Draft ready. Read it, then approve or send it back.");
+      render();
+      refresh();
+    } catch (error) {
+      toast(error.message ?? "The mission did not finish.", "error");
+      button.disabled = false;
+      button.textContent = "Run it";
+    }
+  }
+
+  async function doDownload() {
+    try {
+      const blob = await missionDocument(current.id);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${current.title.replace(/\s+/g, "-")}.pdf`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      toast("Could not build the document.", "error");
+    }
+  }
+
+  $("approve").addEventListener("click", async () => {
+    try {
+      current = await approveMission(current.id);
+      toast("Approved. The document is ready.");
+      render();
+      refresh();
+    } catch (error) {
+      toast(error.message ?? "Could not approve.", "error");
+    }
+  });
+
+  $("reject").addEventListener("click", async () => {
+    const reason = prompt("Why are you sending it back?");
+    if (!reason) return;
+    try {
+      current = await rejectMission(current.id, reason);
+      toast("Sent back.");
+      render();
+      refresh();
+    } catch (error) {
+      toast(error.message ?? "Could not send it back.", "error");
+    }
+  });
+
+  $("new-mission").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    $("m-error").hidden = true;
+    const title = $("m-title").value.trim();
+    const objective = $("m-objective").value.trim();
+    if (!title || !objective) {
+      $("m-error").textContent = "Give it a name and say what you want done.";
+      $("m-error").hidden = false;
+      return;
+    }
+    try {
+      current = await createMission({
+        title, objective,
+        location: $("m-location").value.trim(),
+        business_type: $("m-business").value.trim(),
+      });
+      $("m-title").value = "";
+      $("m-objective").value = "";
+      render();
+      refresh();
+      $("detail").scrollIntoView({ behavior: "smooth", block: "start" });
+    } catch (error) {
+      $("m-error").textContent = error.message ?? "Could not create that mission.";
+      $("m-error").hidden = false;
+    }
+  });
+
+  function escape(s) {
+    return String(s ?? "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+  }
+
+  refresh();
+</script>
+</body>
+</html>

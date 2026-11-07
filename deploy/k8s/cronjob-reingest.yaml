@@ -1,0 +1,21 @@
+# Freshness is a schedule, not a hope. Re-ingest the sources whose content changes.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: salaar-reingest
+spec:
+  schedule: "0 3 * * *"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: reingest
+              image: ghcr.io/startoindia/salaar-api:latest
+              command: ["python", "manage.py", "reingest_sources"]
+              envFrom:
+                - configMapRef: { name: salaar-config }
+                - secretRef: { name: salaar-secrets }

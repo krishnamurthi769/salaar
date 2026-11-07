@@ -1,0 +1,52 @@
+# The managed-container path. Same image as the compose deployment; the platform
+# supplies the database, cache and load balancer.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: salaar-api
+  labels: { app: salaar-api }
+spec:
+  replicas: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  selector:
+    matchLabels: { app: salaar-api }
+  template:
+    metadata:
+      labels: { app: salaar-api }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+      containers:
+        - name: api
+          image: ghcr.io/startoindia/salaar-api:latest
+          ports:
+            - { name: http, containerPort: 8000 }
+          envFrom:
+            - configMapRef: { name: salaar-config }
+            - secretRef: { name: salaar-secrets }
+          # Readiness runs the preflight: a pod that cannot answer must not take traffic.
+          readinessProbe:
+            httpGet: { path: /v1/ready, port: http }
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: { path: /v1/health, port: http }
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            failureThreshold: 3
+          # Long enough for a streamed answer to finish before the pod is removed.
+          lifecycle:
+            preStop:
+              exec: { command: ["sleep", "15"] }
+          resources:
+            requests: { cpu: "500m", memory: "512Mi" }
+            limits: { cpu: "2", memory: "2Gi" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }

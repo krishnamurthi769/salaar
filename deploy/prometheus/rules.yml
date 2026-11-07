@@ -1,0 +1,74 @@
+# Alert rules. Each one is a symptom a human would act on, not a metric that merely
+# moved. `for:` is set so a single blip does not page anyone.
+groups:
+  - name: salaar-availability
+    rules:
+      - alert: SalaarApiDown
+        expr: up{job="salaar-api"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "The SALAAR API is not answering scrapes"
+          runbook: "docs/RUNBOOK.md#the-api-is-down"
+
+      - alert: SalaarHighErrorRate
+        expr: |
+          sum(rate(salaar_events_total{event="provider_error"}[5m]))
+            / clamp_min(sum(rate(salaar_events_total[5m])), 0.001) > 0.05
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "More than 5% of requests are failing at the provider"
+          runbook: "docs/RUNBOOK.md#provider-errors"
+
+      - alert: SalaarSlowAnswers
+        expr: |
+          histogram_quantile(0.95,
+            sum(rate(salaar_layer_latency_seconds_bucket{layer="generation"}[10m])) by (le)
+          ) > 10
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "p95 generation latency is above 10s"
+          runbook: "docs/RUNBOOK.md#slow-answers"
+
+  - name: salaar-safety
+    rules:
+      - alert: SalaarInjectionSurge
+        expr: sum(rate(salaar_events_total{event="guardrail",action="block"}[15m])) > 1
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "Sustained injection attempts against the guardrail"
+          runbook: "docs/RUNBOOK.md#injection-attempts"
+
+      - alert: SalaarUngroundedAnswers
+        expr: |
+          sum(rate(salaar_output_faithfulness_sum[30m]))
+            / clamp_min(sum(rate(salaar_output_faithfulness_count[30m])), 0.001) < 0.5
+        for: 30m
+        labels: { severity: warning }
+        annotations:
+          summary: "Mean answer faithfulness has fallen below 0.5"
+          runbook: "docs/RUNBOOK.md#ungrounded-answers"
+
+  - name: salaar-cost
+    rules:
+      - alert: SalaarBudgetNearlySpent
+        expr: |
+          sum(increase(salaar_tokens_total[24h])) > 0.8 * on() group_left
+            (salaar_global_daily_budget)
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "80% of the daily token budget is spent"
+          runbook: "docs/RUNBOOK.md#cost-controls"
+
+      - alert: SalaarPaymentWebhookFailing
+        expr: |
+          sum(rate(salaar_events_total{event="webhook_rejected"}[30m])) > 0
+        for: 30m
+        labels: { severity: critical }
+        annotations:
+          summary: "Payment webhooks are being rejected — check the signing secret"
+          runbook: "docs/RUNBOOK.md#webhooks"

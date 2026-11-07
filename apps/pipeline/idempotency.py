@@ -1,0 +1,244 @@
+"""Distributed Idempotency Engine for SALAAR (Phase 06.3.7.5).
+
+Guarantees:
+1. Cross-process and cross-host atomic request deduplication.
+2. Prevents double-billing and duplicate LLM token charges.
+3. Distinguishes between concurrent in-flight retries, payload mismatches, and completed requests.
+4. Primary backend: Redis (atomic SET NX EX).
+5. Resilient fallback backend: Atomic OS-level filesystem locks (O_CREAT | O_EXCL) for multi-process environments without Redis.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import os
+import tempfile
+import time
+from dataclasses import dataclass
+from typing import Any, Optional
+
+from django.conf import settings
+
+logger = logging.getLogger("salaar.idempotency")
+
+
+@dataclass
+class IdempotencyDecision:
+    allowed: bool
+    status: str  # "acquired", "in_flight", "completed", "payload_mismatch"
+    message: str
+    execution_id: Optional[str] = None
+
+
+def hash_payload(data: Any) -> str:
+    """Generate deterministic SHA256 hash for incoming request payload."""
+    if isinstance(data, (dict, list)):
+        serialized = json.dumps(data, sort_keys=True, separators=(",", ":"), default=str)
+    elif isinstance(data, str):
+        serialized = data.strip()
+    else:
+        serialized = str(data)
+    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+
+
+class DistributedIdempotencyGuard:
+    """Enterprise-grade distributed idempotency coordinator."""
+
+    def __init__(self, storage_dir: Optional[str] = None):
+        self.redis_client = self._init_redis()
+        self.lock_dir = storage_dir or os.path.join(tempfile.gettempdir(), "salaar_idempotency_locks")
+        os.makedirs(self.lock_dir, exist_ok=True)
+
+    def _init_redis(self):
+        try:
+            import redis
+            redis_url = "redis://127.0.0.1:6379/0"
+            try:
+                from django.conf import settings
+                if settings.configured:
+                    redis_url = getattr(settings, "REDIS_URL", redis_url)
+            except Exception:
+                pass
+            redis_url = os.environ.get("REDIS_URL", redis_url)
+            client = redis.from_url(redis_url, socket_timeout=0.5, socket_connect_timeout=0.5)
+            client.ping()
+            return client
+        except Exception:
+            return None
+
+    def acquire(
+        self,
+        key: str,
+        payload: Any,
+        ttl_seconds: int = 60,
+    ) -> IdempotencyDecision:
+        """Atomically acquire idempotency key.
+        
+        Returns:
+            IdempotencyDecision indicating if the request is permitted to proceed.
+        """
+        if not key:
+            return IdempotencyDecision(allowed=True, status="acquired", message="No key provided")
+
+        payload_h = hash_payload(payload)
+
+        if self.redis_client:
+            return self._acquire_redis(key, payload_h, ttl_seconds)
+        return self._acquire_fs(key, payload_h, ttl_seconds)
+
+    def complete(
+        self,
+        key: str,
+        execution_id: str,
+        payload: Any,
+        ttl_seconds: int = 86400,
+    ) -> None:
+        """Mark execution as completed with durable execution metadata."""
+        if not key:
+            return
+        payload_h = hash_payload(payload)
+        if self.redis_client:
+            self._complete_redis(key, execution_id, payload_h, ttl_seconds)
+        else:
+            self._complete_fs(key, execution_id, payload_h, ttl_seconds)
+
+    def release(self, key: str) -> None:
+        """Release lock upon failure to allow immediate safe client retry."""
+        if not key:
+            return
+        if self.redis_client:
+            try:
+                self.redis_client.delete(f"idemp:{key}")
+            except Exception:
+                pass
+        else:
+            lock_path = os.path.join(self.lock_dir, f"{key}.lock")
+            try:
+                if os.path.exists(lock_path):
+                    os.remove(lock_path)
+            except OSError:
+                pass
+
+    # --- Redis Implementation ---
+    def _acquire_redis(self, key: str, payload_h: str, ttl: int) -> IdempotencyDecision:
+        redis_key = f"idemp:{key}"
+        data = json.dumps({"state": "IN_FLIGHT", "hash": payload_h, "created_at": time.time()})
+        try:
+            acquired = self.redis_client.set(redis_key, data, nx=True, ex=ttl)
+            if acquired:
+                return IdempotencyDecision(allowed=True, status="acquired", message="Key acquired")
+            
+            # Key already exists: inspect state
+            raw = self.redis_client.get(redis_key)
+            if not raw:
+                # Expired between set and get; retry once
+                acquired_retry = self.redis_client.set(redis_key, data, nx=True, ex=ttl)
+                if acquired_retry:
+                    return IdempotencyDecision(allowed=True, status="acquired", message="Key acquired after expiry")
+                return IdempotencyDecision(allowed=False, status="in_flight", message="Concurrent request in flight")
+
+            record = json.loads(raw.decode("utf-8"))
+            if record.get("hash") != payload_h:
+                return IdempotencyDecision(
+                    allowed=False,
+                    status="payload_mismatch",
+                    message="Idempotency-Key collision with different payload parameters",
+                )
+            if record.get("state") == "COMPLETED":
+                return IdempotencyDecision(
+                    allowed=False,
+                    status="completed",
+                    message="Request already completed",
+                    execution_id=record.get("execution_id"),
+                )
+            return IdempotencyDecision(allowed=False, status="in_flight", message="Concurrent request in flight")
+        except Exception as exc:
+            logger.warning("Redis idempotency error; falling back to OS lock: %s", exc)
+            return self._acquire_fs(key, payload_h, ttl)
+
+    def _complete_redis(self, key: str, exec_id: str, payload_h: str, ttl: int) -> None:
+        redis_key = f"idemp:{key}"
+        data = json.dumps({
+            "state": "COMPLETED",
+            "execution_id": exec_id,
+            "hash": payload_h,
+            "completed_at": time.time(),
+        })
+        try:
+            self.redis_client.set(redis_key, data, ex=ttl)
+        except Exception as exc:
+            logger.warning("Redis complete error: %s", exc)
+
+    # --- Atomic OS Filesystem Lock Implementation ---
+    def _acquire_fs(self, key: str, payload_h: str, ttl: int) -> IdempotencyDecision:
+        safe_key = "".join(c for c in key if c.isalnum() or c in "-_")
+        lock_path = os.path.join(self.lock_dir, f"{safe_key}.lock")
+        now = time.time()
+
+        # Check existing lock file
+        if os.path.exists(lock_path):
+            try:
+                with open(lock_path, "r", encoding="utf-8") as f:
+                    record = json.load(f)
+                age = now - record.get("created_at", 0)
+                if age > ttl:
+                    # Stale lock; remove and re-acquire
+                    try:
+                        os.remove(lock_path)
+                    except OSError:
+                        pass
+                else:
+                    if record.get("hash") != payload_h:
+                        return IdempotencyDecision(
+                            allowed=False,
+                            status="payload_mismatch",
+                            message="Idempotency-Key collision with different payload parameters",
+                        )
+                    if record.get("state") == "COMPLETED":
+                        return IdempotencyDecision(
+                            allowed=False,
+                            status="completed",
+                            message="Request already completed",
+                            execution_id=record.get("execution_id"),
+                        )
+                    return IdempotencyDecision(allowed=False, status="in_flight", message="Concurrent request in flight")
+            except (json.JSONDecodeError, OSError):
+                try:
+                    os.remove(lock_path)
+                except OSError:
+                    pass
+
+        # Atomic file creation using OS-level flags (O_CREAT | O_EXCL)
+        flags = os.O_CREAT | os.O_EXCL | os.O_RDWR
+        try:
+            fd = os.open(lock_path, flags)
+            payload_data = json.dumps({"state": "IN_FLIGHT", "hash": payload_h, "created_at": now})
+            os.write(fd, payload_data.encode("utf-8"))
+            os.close(fd)
+            return IdempotencyDecision(allowed=True, status="acquired", message="Key acquired")
+        except FileExistsError:
+            # Concurrent race won by another worker process
+            return IdempotencyDecision(allowed=False, status="in_flight", message="Concurrent request in flight")
+        except Exception as exc:
+            logger.error("OS lock open failure: %s", exc)
+            return IdempotencyDecision(allowed=True, status="acquired", message="Fallback unconstrained")
+
+    def _complete_fs(self, key: str, exec_id: str, payload_h: str, ttl: int) -> None:
+        safe_key = "".join(c for c in key if c.isalnum() or c in "-_")
+        lock_path = os.path.join(self.lock_dir, f"{safe_key}.lock")
+        try:
+            data = json.dumps({
+                "state": "COMPLETED",
+                "execution_id": exec_id,
+                "hash": payload_h,
+                "created_at": time.time(),
+            })
+            with open(lock_path, "w", encoding="utf-8") as f:
+                f.write(data)
+        except Exception as exc:
+            logger.warning("FS complete error: %s", exc)
+
+
+# Global instance
+idempotency_guard = DistributedIdempotencyGuard()

@@ -1,0 +1,54 @@
+{
+  "title": "SALAAR — service health",
+  "uid": "salaar-health",
+  "schemaVersion": 39,
+  "refresh": "1m",
+  "time": { "from": "now-6h", "to": "now" },
+  "templating": { "list": [] },
+  "panels": [
+    {
+      "id": 1, "type": "timeseries", "title": "Requests by outcome",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "targets": [{ "expr": "sum by (event) (rate(salaar_events_total[5m]))", "legendFormat": "{{event}}" }]
+    },
+    {
+      "id": 2, "type": "timeseries", "title": "Generation latency (p50 / p95 / p99)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "targets": [
+        { "expr": "histogram_quantile(0.5, sum(rate(salaar_layer_latency_seconds_bucket{layer=\"generation\"}[5m])) by (le))", "legendFormat": "p50" },
+        { "expr": "histogram_quantile(0.95, sum(rate(salaar_layer_latency_seconds_bucket{layer=\"generation\"}[5m])) by (le))", "legendFormat": "p95" },
+        { "expr": "histogram_quantile(0.99, sum(rate(salaar_layer_latency_seconds_bucket{layer=\"generation\"}[5m])) by (le))", "legendFormat": "p99" }
+      ]
+    },
+    {
+      "id": 3, "type": "stat", "title": "Mean answer faithfulness",
+      "gridPos": { "h": 6, "w": 6, "x": 0, "y": 8 },
+      "targets": [{ "expr": "sum(rate(salaar_output_faithfulness_sum[30m])) / clamp_min(sum(rate(salaar_output_faithfulness_count[30m])), 0.001)" }]
+    },
+    {
+      "id": 4, "type": "stat", "title": "Guardrail blocks (15m)",
+      "gridPos": { "h": 6, "w": 6, "x": 6, "y": 8 },
+      "targets": [{ "expr": "sum(increase(salaar_events_total{event=\"guardrail\",action=\"block\"}[15m]))" }]
+    },
+    {
+      "id": 5, "type": "stat", "title": "Tokens spent (24h)",
+      "gridPos": { "h": 6, "w": 6, "x": 12, "y": 8 },
+      "targets": [{ "expr": "sum(increase(salaar_tokens_total[24h]))" }]
+    },
+    {
+      "id": 6, "type": "stat", "title": "Sources quarantined (24h)",
+      "gridPos": { "h": 6, "w": 6, "x": 18, "y": 8 },
+      "targets": [{ "expr": "sum(increase(salaar_events_total{event=\"retrieval\"}[24h]))" }]
+    },
+    {
+      "id": 7, "type": "timeseries", "title": "Tokens by kind",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 14 },
+      "targets": [{ "expr": "sum by (kind) (rate(salaar_tokens_total[5m]))", "legendFormat": "{{kind}}" }]
+    },
+    {
+      "id": 8, "type": "timeseries", "title": "Admission blocks by reason",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 14 },
+      "targets": [{ "expr": "sum by (code) (rate(salaar_events_total{event=\"admission_blocked\"}[5m]))", "legendFormat": "{{code}}" }]
+    }
+  ]
+}

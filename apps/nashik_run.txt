@@ -1,0 +1,73 @@
+=== EVENTS ===
+[lifecycle]: {'stage': 'AGENT_SELECTION', 'status': 'completed', 'message': 'Selected model: sarvam/sarvam-105b (MULTI_STEP_MISSION)'}
+[engine]: {'provider': 'sarvam', 'model': 'sarvam-105b', 'tier': 'strong', 'roster': [{'name': 'coordinator', 'role': 'Coordinator', 'focus': 'breaks the goal into work and decides who does what.', 'tools': []}, {'name': 'retrieval', 'role': 'Research Agent', 'focus': 'find the market evidence and competitor facts in the supplied sources.', 'tools': ['search', 'fetch_url', 'web_search', 'data_extraction']}, {'name': 'analysis', 'role': 'Finance Agent', 'focus': 'reason about budget, costs and unit economics within the stated budget.', 'tools': ['calculator', 'data_extraction', 'runway_calculator', 'generate_deliverable']}, {'name': 'strategy', 'role': 'Strategy Agent', 'focus': 'turn the evidence into positioning and a sequenced set of milestones.', 'tools': []}, {'name': 'marketing', 'role': 'Marketing Agent', 'focus': 'propose concrete customer-acquisition experiments.', 'tools': []}, {'name': 'critic', 'role': 'Critic', 'focus': 'verifies the work and sends it back if it does not hold up.', 'tools': []}], 'active': ['analysis', 'strategy'], 'retrieval': True, 'capabilities': {'agents': True, 'metering': True, 'verification': True, 'sources': 4}}
+[plan]: {'mode': 'answer', 'tier': 'strong', 'retrieval': True, 'agents': ['analysis', 'strategy'], 'reason': 'Multi-deliverable or budget-bearing request.', 'task_category': 'MULTI_STEP_MISSION', 'provider': 'sarvam', 'model': 'sarvam-105b', 'estimated_cost_inr': 0.153, 'estimated_tokens': 4200, 'is_vision': False}
+[citation]: {'none': True, 'message': 'No company sources matched.'}
+[step]: {'node': 'context', 'status': 'done', 'tokens': 0}
+[step]: {'node': 'intent', 'status': 'done', 'tokens': 0}
+[step]: {'node': 'plan', 'status': 'done', 'tokens': 0}
+[step]: {'node': 'agent_selection', 'status': 'done', 'tokens': 0}
+[step]: {'node': 'analysis', 'status': 'done', 'tokens': 1020}
+[step]: {'node': 'strategy', 'status': 'done', 'tokens': 2247}
+[step]: {'node': 'critic', 'status': 'done', 'tokens': 2247}
+[step]: {'node': 'finalize', 'status': 'done', 'tokens': 2247}
+[verification]: {'stage': 'critic_agent', 'verdict': 'BLOCK', 'passed': False, 'findings_count': 2, 'summary': 'Critic blocked response: 2 critical violation(s) detected.'}
+[verification]: {'stage': 'answer', 'passed': False, 'status': 'BLOCK', 'faithfulness': 0.0, 'citation_precision': 1.0, 'checked': 26, 'unsupported_count': 26, 'unsupported': ['A ₹10 lakh budget is too small for a full commercial hydroponic farm in Nashik; you should start with a minimal footprint to test the model before scaling.', '**Setup Costs**', '- **Growing equipment:** ₹2.5 lakh for a 1,000 sq ft NFT or DWC system, including pumps, timers, and basic LED grow lights (general knowledge: a bare-bones setu', '- **Polyhouse structure:** ₹1.5 lakh for a 20x50 ft low-cost polyhouse or shade net house on a leased plot (general knowledge: Nashik’s agricultural land and cl', '- **Nutrient stock & initial inputs:** ₹1.5 lakh for coco peat, rockwool, seeds, and a 3-month stock of hydroponic nutrients (general knowledge: this covers you', '- **Lease deposit & utilities:** ₹0.5 lakh for a 3-month security deposit on a suitable plot and initial electricity connection/connection charges (general know', '- **Working capital reserve:** ₹4.0 lakh.', 'This is money you need before you earn anything.', 'It covers the first 3 months of rent, salaries, and utilities while you wait for revenue (general knowledge: hydroponics usually takes 4-6 weeks to start genera', '- **Fixed monthly burn:** ₹1.7 lakh–₹2.1 lakh.', 'This is the money you need to spend every month to keep the lights on and the farm running.', '- **Variable monthly burn:** ₹20,000–₹50,000, depending on crop cycle stage and sales volume (general knowledge: this covers consumables like nutrients and pack', '- Your ₹4 lakh working capital reserve gives you about 24 days of full operating burn or roughly 1.3 months of fixed overhead (general knowledge: this is strict', '- If you try to run a full team and full production immediately, you will run out of cash before the first harvest.', 'Basic registration costs around ₹100–₹500 annually (general knowledge: mandatory for food businesses in India).', '- **GST registration:** Required once your turnover crosses the ₹20 lakh threshold (₹10 lakh for special category states like Maharashtra, general knowledge: ch', '- **Local panchayat/municipality permissions:** You may need a land use clearance or NOC depending on the exact plot and local zoning (general knowledge: agricu', '- **Water usage:** Ensure your water source (well, borewell, or municipal) has sufficient capacity for hydroponics; some local bodies have specific rules (gener', '**90-Day Plan**', '"title": "90-Day Commercial Hydroponic Farm Plan",', '"when": "Days 1–15",', '"detail": "Finalize a 20x50 ft plot, install polyhouse/shade net, and set up basic water and power connections.', '"when": "Days 16–30",', '"when": "Days 31–60",', '"when": "Days 61–90",', '**Do this next:** Find a 20x50 ft agricultural plot on lease in Nashik within the next 7 days, and get a written quote for a basic polyhouse structure from a lo'], 'pii_leaks': [], 'scope_ok': True, 'used_sources': False, 'notes': ['The answer makes checkable claims but no sources were retrieved.']}
+[usage]: {'tokens_in': 1218, 'tokens_out': 605, 'tokens_agents': 2247, 'total': 4070, 'actual_cost_inr': 0.05457, 'model': 'sarvam-105b', 'provider': 'sarvam', 'balance_after': 8092}
+[done]: {'status': 'done', 'agent_status': 'done', 'provenance': {'evidence': 0, 'basis': 'general knowledge'}, 'duration_ms': 31813.0, 'verified': False, 'citations': [], 'as_of': None}
+
+=== TOKENS (1003) ===
+A ₹10 lakh budget is too small for a full commercial hydroponic farm in Nashik; you should start with a minimal footprint to test the model before scaling.
+
+**Setup Costs**
+- **Growing equipment:** ₹2.5 lakh for a 1,000 sq ft NFT or DWC system, including pumps, timers, and basic LED grow lights (general knowledge: a bare-bones setup for this size costs roughly this much).
+- **Polyhouse structure:** ₹1.5 lakh for a 20x50 ft low-cost polyhouse or shade net house on a leased plot (general knowledge: Nashik’s agricultural land and climate make this a practical starting point).
+- **Nutrient stock & initial inputs:** ₹1.5 lakh for coco peat, rockwool, seeds, and a 3-month stock of hydroponic nutrients (general knowledge: this covers your first crop cycle and buffer).
+- **Lease deposit & utilities:** ₹0.5 lakh for a 3-month security deposit on a suitable plot and initial electricity connection/connection charges (general knowledge: deposits vary but this is a conservative estimate).
+- **Working capital reserve:** ₹4.0 lakh. This is money you need before you earn anything. It covers the first 3 months of rent, salaries, and utilities while you wait for revenue (general knowledge: hydroponics usually takes 4-6 weeks to start generating sales).
+
+**Monthly Operating Burn**
+- **Fixed monthly burn:** ₹1.7 lakh–₹2.1 lakh. This is the money you need to spend every month to keep the lights on and the farm running.
+- **Variable monthly burn:** ₹20,000–₹50,000, depending on crop cycle stage and sales volume (general knowledge: this covers consumables like nutrients and packaging).
+
+**Runway & Budget Reality**
+- Your ₹4 lakh working capital reserve gives you about 24 days of full operating burn or roughly 1.3 months of fixed overhead (general knowledge: this is strict runway arithmetic).
+- If you try to run a full team and full production immediately, you will run out of cash before the first harvest.
+
+**Regulatory Compliance**
+- **FSSAI registration:** Required if you plan to sell packaged leafy greens or herbs. Basic registration costs around ₹100–₹500 annually (general knowledge: mandatory for food businesses in India).
+- **GST registration:** Required once your turnover crosses the ₹20 lakh threshold (₹10 lakh for special category states like Maharashtra, general knowledge: check the current threshold).
+- **Local panchayat/municipality permissions:** You may need a land use clearance or NOC depending on the exact plot and local zoning (general knowledge: agricultural land use is usually permitted, but verify).
+- **Water usage:** Ensure your water source (well, borewell, or municipal) has sufficient capacity for hydroponics; some local bodies have specific rules (general knowledge: Nashik has water availability concerns in summer).
+
+**90-Day Plan**
+
+```steps
+{
+  "title": "90-Day Commercial Hydroponic Farm Plan",
+  "items": [
+    {
+      "when": "Days 1–15",
+      "what": "Secure lease and complete site prep",
+      "detail": "Finalize a 20x50 ft plot, install polyhouse/shade net, and set up basic water and power connections. Complete FSSAI and GST registration."
+    },
+    {
+      "when": "Days 16–30",
+      "what": "Install growing systems and stock nutrients",
+      "detail": "Build NFT/DWC channels, install pumps and timers, and fill with coco peat and rockwool. Purchase and store initial nutrient stock."
+    },
+    {
+      "when": "Days 31–60",
+      "what": "Plant first crop and validate operations",
+      "detail": "Sow fast-growing greens (lettuce, spinach, basil). Monitor pH and EC daily. Track water usage and nutrient consumption."
+    },
+    {
+      "when": "Days 61–90",
+      "what": "Harvest first batch and find buyers",
+      "detail": "Harvest initial crop. Sell to local restaurants, cafes, and direct consumers. Collect feedback and adjust pricing. Reinvest early revenue into the next batch."
+    }
+  ]
+}
+```
+
+**Do this next:** Find a 20x50 ft agricultural plot on lease in Nashik within the next 7 days, and get a written quote for a basic polyhouse structure from a local contractor.

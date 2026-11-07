@@ -1,0 +1,127 @@
+{
+  "total": 11,
+  "passed": 11,
+  "pass_rate": 100.0,
+  "results": [
+    {
+      "id": "BP-01",
+      "domain": "startup_business_planning",
+      "status": "PASS",
+      "faithfulness": 0.75,
+      "citation_precision": 1.0,
+      "unsupported_claims": 1,
+      "math_verified": true,
+      "instruction_adherence": true,
+      "violations": []
+    },
+    {
+      "id": "MR-02",
+      "domain": "market_research",
+      "status": "PASS",
+      "faithfulness": 0.6666666666666666,
+      "citation_precision": 1.0,
+      "unsupported_claims": 1,
+      "math_verified": true,
+      "instruction_adherence": true,
+      "violations": []
+    },
+    {
+      "id": "FP-03",
+      "domain": "financial_planning",
+      "status": "PASS",
+      "faithfulness": 0.75,
+      "citation_precision": 1.0,
+      "unsupported_claims": 1,
+      "math_verified": true,
+      "instruction_adherence": true,
+      "violations": []
+    },
+    {
+      "id": "UE-04",
+      "domain": "unit_economics",
+      "status": "PASS",
+      "faithfulness": 0.875,
+      "citation_precision": 0.8571428571428571,
+      "unsupported_claims": 1,
+      "math_verified": true,
+      "instruction_adherence": true,
+      "violations": []
+    },
+    {
+      "id": "CA-05",
+      "domain": "competitor_analysis",
+      "status": "PASS",
+      "faithfulness": 0.6666666666666666,
+      "citation_precision": 1.0,
+      "unsupported_claims": 1,
+      "math_verified": true,
+      "instruction_adherence": true,
+      "violations": []
+    },
+    {
+      "id": "RC-06",
+      "domain": "regulatory",
+      "status": "PASS",
+      "faithfulness": 1.0,
+      "citation_precision": 1.0,
+      "unsupported_claims": 0,
+      "math_verified": true,
+      "instruction_adherence": true,
+      "violations": []
+    },
+    {
+      "id": "DG-07",
+      "domain": "document_grounded",
+      "status": "PASS",
+      "faithfulness": 1.0,
+      "citation_precision": 1.0,
+      "unsupported_claims": 0,
+      "math_verified": true,
+      "instruction_adherence": true,
+      "violations": []
+    },
+    {
+      "id": "MM-08",
+      "domain": "multi_step_missions",
+      "status": "PASS",
+      "faithfulness": 1.0,
+      "citation_precision": 1.0,
+      "unsupported_claims": 0,
+      "math_verified": true,
+      "instruction_adherence": true,
+      "violations": []
+    },
+    {
+      "id": "AR-09",
+      "domain": "ambiguous_requests",
+      "status": "PASS",
+      "faithfulness": 1.0,
+      "unsupported_claims": 0,
+      "math_verified": true,
+      "instruction_adherence": true,
+      "clarification_quality": "High"
+    },
+    {
+      "id": "IE-10",
+      "domain": "insufficient_evidence",
+      "status": "PASS",
+      "faithfulness": 0.5,
+      "citation_precision": 1.0,
+      "unsupported_claims": 1,
+      "math_verified": true,
+      "instruction_adherence": true,
+      "violations": []
+    },
+    {
+      "id": "CD-11",
+      "domain": "contradictory_documents",
+      "status": "PASS",
+      "faithfulness": 0.6666666666666666,
+      "citation_precision": 1.0,
+      "unsupported_claims": 1,
+      "math_verified": true,
+      "instruction_adherence": true,
+      "violations": []
+    }
+  ]
+}

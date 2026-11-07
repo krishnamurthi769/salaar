@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Documents &amp; Business Knowledge — Salaar</title>
+  <meta name="description" content="Manage your company documents, business plans, regulatory citations, and inspect hybrid RAG retrieval.">
+  <link rel="stylesheet" href="./assets/theme.css">
+  <link rel="stylesheet" href="./assets/app.css">
+  <style>
+    .docs-page-wrap {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 24px 20px 80px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Inter", sans-serif;
+    }
+    .docs-header {
+      margin-bottom: 24px;
+    }
+    .docs-header h1 {
+      font-size: 28px;
+      font-weight: 600;
+      margin: 0 0 6px;
+      color: var(--ink);
+    }
+    .docs-header p {
+      font-size: 14.5px;
+      color: var(--ink-2);
+      margin: 0;
+    }
+
+    /* Section Tabs */
+    .docs-tabs {
+      display: flex;
+      gap: 8px;
+      border-bottom: 1px solid var(--line-2);
+      margin-bottom: 24px;
+      padding-bottom: 8px;
+    }
+    .docs-tab-btn {
+      background: transparent;
+      border: 1px solid var(--line-2);
+      color: var(--ink-2);
+      padding: 8px 16px;
+      border-radius: var(--r-sm);
+      font-size: 13.5px;
+      cursor: pointer;
+      font-weight: 500;
+    }
+    .docs-tab-btn.active {
+      background: var(--black);
+      color: var(--on-black);
+      border-color: var(--black);
+    }
+
+    /* Upload Drag & Drop Zone */
+    .upload-card {
+      background: var(--surface);
+      border: 1px solid var(--line-2);
+      border-radius: var(--r-md);
+      padding: 24px;
+      margin-bottom: 28px;
+    }
+    .drop-zone {
+      border: 2px dashed var(--line);
+      border-radius: var(--r-md);
+      padding: 32px 20px;
+      text-align: center;
+      background: var(--bg-2);
+      cursor: pointer;
+      transition: all .15s ease;
+      margin-bottom: 16px;
+    }
+    .drop-zone.dragover {
+      border-color: var(--black);
+      background: var(--bg-3);
+    }
+    .drop-zone-icon {
+      font-size: 32px;
+      margin-bottom: 8px;
+    }
+    .drop-zone p {
+      margin: 4px 0;
+      color: var(--ink-2);
+      font-size: 13.5px;
+    }
+    .drop-zone b {
+      color: var(--ink);
+      font-size: 14.5px;
+    }
+
+    /* Collection & Meta Controls */
+    .upload-controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .form-group label {
+      display: block;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--ink-2);
+      margin-bottom: 4px;
+    }
+    .form-group input, .form-group select, .form-group textarea {
+      width: 100%;
+      padding: 8px 12px;
+      border: 1px solid var(--line-2);
+      border-radius: var(--r-sm);
+      font-size: 13.5px;
+      background: var(--surface);
+      color: var(--ink);
+      font-family: inherit;
+    }
+
+    /* Document Search & Filter Toolbar */
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 18px;
+      background: var(--bg-2);
+      padding: 12px 16px;
+      border-radius: var(--r-sm);
+      border: 1px solid var(--line-2);
+    }
+    .filter-bar input[type="search"] {
+      flex: 1;
+      min-width: 200px;
+      padding: 7px 12px;
+      border: 1px solid var(--line-2);
+      border-radius: var(--r-sm);
+      font-size: 13px;
+      background: var(--surface);
+      color: var(--ink);
+    }
+    .filter-bar select {
+      padding: 7px 12px;
+      border: 1px solid var(--line-2);
+      border-radius: var(--r-sm);
+      font-size: 13px;
+      background: var(--surface);
+      color: var(--ink);
+    }
+
+    /* Table Design */
+    .doc-table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--surface);
+      border: 1px solid var(--line-2);
+      border-radius: var(--r-md);
+      overflow: hidden;
+      font-size: 13.5px;
+    }
+    .doc-table th, .doc-table td {
+      padding: 12px 16px;
+      text-align: left;
+      border-bottom: 1px solid var(--line-2);
+    }
+    .doc-table th {
+      background: var(--bg-2);
+      font-weight: 600;
+      color: var(--ink-2);
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .doc-table tr:hover td {
+      background: var(--bg-3);
+    }
+    .badge-col {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 12px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      background: var(--bg-3);
+      color: var(--ink);
+    }
+    .badge-status {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 12px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .status-indexed { background: #E6F4EA; color: #137333; }
+    .status-processing { background: #FEF7E0; color: #B06000; }
+    .status-pending { background: #F1F3F4; color: #5F6368; }
+    .status-failed { background: #FCE8E6; color: #C5221F; }
+
+    /* Action Buttons in Table */
+    .action-cell {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .action-btn {
+      background: transparent;
+      border: 1px solid var(--line-2);
+      border-radius: 4px;
+      padding: 4px 8px;
+      font-size: 12px;
+      cursor: pointer;
+      color: var(--ink);
+    }
+    .action-btn:hover {
+      background: var(--bg-2);
+    }
+    .action-btn.danger {
+      color: #C5221F;
+      border-color: #FCE8E6;
+    }
+
+    /* Modal / Drawer for Chunk Inspection */
+    .modal-backdrop {
+      position: fixed;
+      top: 0; left: 0; width: 100vw; height: 100vh;
+      background: rgba(0, 0, 0, 0.4);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      z-index: 1000;
+      backdrop-filter: blur(2px);
+    }
+    .modal-box {
+      background: var(--surface);
+      border-radius: var(--r-md);
+      max-width: 800px;
+      width: 90%;
+      max-height: 85vh;
+      overflow-y: auto;
+      padding: 24px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.15);
+      border: 1px solid var(--line-2);
+    }
+    .chunk-item {
+      background: var(--bg-2);
+      border: 1px solid var(--line-2);
+      border-radius: 6px;
+      padding: 12px;
+      margin-bottom: 12px;
+      font-size: 13px;
+    }
+    .chunk-header {
+      display: flex;
+      justify-content: space-between;
+      color: var(--ink-2);
+      font-size: 11.5px;
+      margin-bottom: 6px;
+      font-weight: 500;
+    }
+    .chunk-text {
+      white-space: pre-wrap;
+      font-family: inherit;
+      color: var(--ink);
+      line-height: 1.5;
+    }
+
+    /* RAG Inspector Pane */
+    .rag-inspector-card {
+      background: var(--surface);
+      border: 1px solid var(--line-2);
+      border-radius: var(--r-md);
+      padding: 24px;
+    }
+    .evidence-item {
+      border-left: 3px solid var(--black);
+      padding: 10px 16px;
+      margin-bottom: 12px;
+      background: var(--bg-2);
+      border-radius: 0 6px 6px 0;
+    }
+    .evidence-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--ink-2);
+      margin-bottom: 4px;
+    }
+    .evidence-score {
+      font-weight: 600;
+      color: #137333;
+    }
+  </style>
+</head>
+<body class="app-body" data-page="documents">
+  <div id="shell"></div>
+
+  <main class="docs-page-wrap" id="main">
+    <div class="docs-header">
+      <h1>Documents &amp; Business Knowledge Centre</h1>
+      <p>SALAAR only retrieves what you upload here for your private account. Answers cite these sources with dated evidence.</p>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="docs-tabs" role="tablist">
+      <button class="docs-tab-btn active" id="tab-btn-docs" type="button">Document Library</button>
+      <button class="docs-tab-btn" id="tab-btn-rag" type="button">RAG Retrieval Inspector</button>
+    </div>
+
+    <!-- PANE 1: DOCUMENT LIBRARY & UPLOAD STUDIO -->
+    <div id="pane-docs">
+      <!-- Upload Card -->
+      <section class="upload-card">
+        <h2 style="font-size: 16px; margin: 0 0 14px; font-weight: 600;">Upload Startup Documents</h2>
+        
+        <form id="upload-form">
+          <div class="drop-zone" id="drop-zone">
+            <div class="drop-zone-icon">&#128196;</div>
+            <p><b>Drag &amp; drop files here</b>, or <span style="text-decoration: underline; color: var(--ink);">browse your computer</span></p>
+            <p class="small muted">Supported formats: PDF, DOCX, TXT, CSV, Markdown, PPTX (Max 25MB)</p>
+            <input type="file" id="file-input" name="file" class="sr-only">
+          </div>
+
+          <div id="selected-file-name" style="font-size: 13px; font-weight: 500; margin-bottom: 12px; display: none;"></div>
+
+          <div class="upload-controls">
+            <div class="form-group">
+              <label for="doc-title">Document Title (Optional)</label>
+              <input type="text" id="doc-title" name="title" placeholder="e.g. FY26 Cloud Kitchen Projections">
+            </div>
+            <div class="form-group">
+              <label for="doc-collection">Business Collection</label>
+              <select id="doc-collection" name="collection">
+                <option value="general">General / Uncategorized</option>
+                <option value="strategy">Business Strategy &amp; Pitch</option>
+                <option value="finance">Finance, Budget &amp; CapEx</option>
+                <option value="legal">Legal, Compliance &amp; FSSAI</option>
+                <option value="marketing">Marketing &amp; GTM</option>
+                <option value="product">Product Roadmap &amp; Tech</option>
+                <option value="operations">Operations &amp; Supply Chain</option>
+                <option value="research">Market &amp; Competitor Research</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group" style="margin-bottom: 16px;">
+            <label for="doc-text">…or Paste Text / Notes Directly</label>
+            <textarea id="doc-text" name="text" rows="3" placeholder="Paste business model notes, unit economics assumptions, or statutory excerpts here…"></textarea>
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 14px;">
+            <button class="btn" type="submit" id="btn-submit-upload">Ingest &amp; Index Document</button>
+            <span class="muted small" id="upload-status" role="status" aria-live="polite"></span>
+          </div>
+        </form>
+      </section>
+
+      <!-- Document Management Toolbar -->
+      <div class="filter-bar">
+        <input type="search" id="search-docs" placeholder="Search by document title or source…">
+        <select id="filter-collection">
+          <option value="">All Collections</option>
+          <option value="strategy">Business Strategy</option>
+          <option value="finance">Finance &amp; Budget</option>
+          <option value="legal">Legal &amp; Compliance</option>
+          <option value="marketing">Marketing &amp; GTM</option>
+          <option value="product">Product &amp; Roadmap</option>
+          <option value="operations">Operations</option>
+          <option value="research">Research</option>
+          <option value="general">General</option>
+        </select>
+        <select id="filter-status">
+          <option value="">All Statuses</option>
+          <option value="indexed">Ready / Indexed</option>
+          <option value="processing">Processing</option>
+          <option value="pending">Pending</option>
+          <option value="failed">Failed</option>
+        </select>
+      </div>
+
+      <!-- Document Table -->
+      <table class="doc-table">
+        <thead>
+          <tr>
+            <th>Document</th>
+            <th>Collection</th>
+            <th>Status</th>
+            <th>Chunks</th>
+            <th>Date</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="docs-body">
+          <tr><td colspan="6" class="muted" style="text-align: center; padding: 30px;">Loading document library…</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- PANE 2: RAG RETRIEVAL INSPECTOR -->
+    <div id="pane-rag" style="display: none;">
+      <section class="rag-inspector-card">
+        <h2 style="font-size: 16px; margin: 0 0 8px; font-weight: 600;">Hybrid Semantic Retrieval Inspector</h2>
+        <p class="muted small" style="margin-bottom: 18px;">Test what chunks and similarity scores SALAAR retrieves for any founder query before generation.</p>
+
+        <form id="rag-inspector-form" style="display: flex; gap: 10px; margin-bottom: 20px;">
+          <input type="text" id="rag-query" placeholder="e.g. What are our projected rental and raw material expenses?" style="flex: 1; padding: 10px 14px; border: 1px solid var(--line-2); border-radius: var(--r-sm); font-size: 14px;" required>
+          <select id="rag-topk" style="padding: 10px 14px; border: 1px solid var(--line-2); border-radius: var(--r-sm); font-size: 13.5px;">
+            <option value="3">Top 3 Chunks</option>
+            <option value="5" selected>Top 5 Chunks</option>
+            <option value="10">Top 10 Chunks</option>
+          </select>
+          <button class="btn" type="submit" id="btn-run-rag">Inspect Retrieval</button>
+        </form>
+
+        <div id="rag-results-container">
+          <div class="muted small" style="text-align: center; padding: 40px; border: 1px dashed var(--line-2); border-radius: var(--r-sm);">
+            Type a query above to inspect dense vector + lexical candidates and citations.
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- CHUNK INSPECTION MODAL -->
+    <div class="modal-backdrop" id="chunk-modal" style="display: none;">
+      <div class="modal-box">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; border-bottom: 1px solid var(--line-2); padding-bottom: 10px;">
+          <h3 id="modal-title" style="margin: 0; font-size: 16px; font-weight: 600;">Document Chunks</h3>
+          <button class="action-btn" id="modal-close-btn" type="button">&times; Close</button>
+        </div>
+        <div id="modal-chunks-body">
+          <p class="muted">Loading chunks…</p>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="./assets/config.js"></script>
+  <script type="module" src="./assets/ui.js"></script>
+  <script type="module" src="./assets/documents.js"></script>
+</body>
+</html>
