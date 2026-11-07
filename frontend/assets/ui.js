@@ -116,22 +116,35 @@ export function mountShell({ active }) {
   if (!host) return;
   const signedIn = isSignedIn();
 
+  const links = [
+    ["chat", "./index.html", "Command Centre"],
+    ["documents", "./documents.html", "Documents"],
+    ["missions", "./missions.html", "Missions"],
+    ["wall", "./wall.html", "Wall"],
+    ["connectors", "./connectors.html", "Connectors"],
+    ["usage", "./usage.html", "Usage"],
+    ["intelligence", "./intelligence.html", "Intelligence"],
+  ];
+  const navLinks = (cls) => links.map(([key, href, label]) =>
+    `<a class="${cls}${active === key ? " on" : ""}" href="${href}"${active === key ? ' aria-current="page"' : ""}>${label}</a>`
+  ).join("");
+  const signOutBtn = signedIn
+    ? '<button class="btn ghost sm" data-action="sign-out" type="button">Sign out</button>'
+    : '<a class="btn sm" href="./login.html">Sign in</a>';
+
   host.innerHTML = `
     <a class="skip-link" href="#main">Skip to content</a>
     <header class="top">
+      <button class="nav-toggle" id="nav-toggle" type="button"
+              aria-label="Open menu" aria-expanded="false" aria-controls="nav-drawer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+             stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
       <a class="brand" href="./index.html">
         <span class="mark">S</span><b>Starto</b>
         <span class="sep">/</span><span class="sub">Salaar</span>
       </a>
-      <nav class="nav-top" aria-label="Sections">
-        <a href="./index.html" ${active === "chat" ? 'aria-current="page" class="on"' : ""}>Command Centre</a>
-        <a href="./documents.html" ${active === "documents" ? 'aria-current="page" class="on"' : ""}>Documents</a>
-        <a href="./missions.html" ${active === "missions" ? 'aria-current="page" class="on"' : ""}>Missions</a>
-        <a href="./wall.html" ${active === "wall" ? 'aria-current="page" class="on"' : ""}>Wall</a>
-        <a href="./connectors.html" ${active === "connectors" ? 'aria-current="page" class="on"' : ""}>Connectors</a>
-        <a href="./usage.html" ${active === "usage" ? 'aria-current="page" class="on"' : ""}>Usage</a>
-        <a href="./intelligence.html" ${active === "intelligence" ? 'aria-current="page" class="on"' : ""}>Intelligence</a>
-      </nav>
+      <nav class="nav-top" aria-label="Sections">${navLinks("")}</nav>
       <div class="top-act">
         <span class="meter" id="usage-meter" aria-live="off" title="Token balance">
           <span class="meter-dot" aria-hidden="true"></span>
@@ -143,18 +156,56 @@ export function mountShell({ active }) {
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
                aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.2 5.2l1.6 1.6M17.2 17.2l1.6 1.6M18.8 5.2l-1.6 1.6M6.8 17.2l-1.6 1.6"/></svg>
         </button>
-        ${signedIn
-          ? '<button class="btn ghost sm" id="sign-out" type="button">Sign out</button>'
-          : '<a class="btn sm" href="./login.html">Sign in</a>'}
+        <span class="top-act-signout">${signOutBtn}</span>
       </div>
-    </header>`;
+    </header>
+    <div class="drawer-backdrop" id="drawer-backdrop" hidden></div>
+    <nav class="drawer" id="nav-drawer" aria-label="Menu" aria-hidden="true">
+      <div class="drawer-head">
+        <span class="drawer-title">Menu</span>
+        <button class="ico sm" id="drawer-close" type="button" aria-label="Close menu">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+               stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="drawer-links">${navLinks("drawer-link")}</div>
+      <div class="drawer-foot">${signOutBtn}</div>
+    </nav>`;
 
-  const signOut = document.getElementById("sign-out");
-  if (signOut) {
-    signOut.addEventListener("click", () => { logout(); location.href = "./login.html"; });
-  }
+  document.querySelectorAll('[data-action="sign-out"]').forEach((button) => {
+    button.addEventListener("click", () => { logout(); location.href = "./login.html"; });
+  });
+  wireDrawer();
   initTheme();
   refreshMeter();
+}
+
+/** The mobile navigation drawer. The top nav is hidden on small screens, so without this
+ *  there was no way to change pages, reach history, or sign out on a phone. */
+function wireDrawer() {
+  const toggle = document.getElementById("nav-toggle");
+  const drawer = document.getElementById("nav-drawer");
+  const backdrop = document.getElementById("drawer-backdrop");
+  const closeBtn = document.getElementById("drawer-close");
+  if (!toggle || !drawer) return;
+
+  const setOpen = (open) => {
+    drawer.classList.toggle("open", open);
+    drawer.setAttribute("aria-hidden", String(!open));
+    if (backdrop) backdrop.hidden = !open;
+    toggle.setAttribute("aria-expanded", String(open));
+    document.body.classList.toggle("drawer-open", open);
+    if (open) drawer.querySelector("a, button")?.focus();
+    else toggle.focus();
+  };
+
+  toggle.addEventListener("click", () => setOpen(!drawer.classList.contains("open")));
+  closeBtn?.addEventListener("click", () => setOpen(false));
+  backdrop?.addEventListener("click", () => setOpen(false));
+  drawer.querySelectorAll("a").forEach((a) => a.addEventListener("click", () => setOpen(false)));
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && drawer.classList.contains("open")) setOpen(false);
+  });
 }
 
 export async function refreshMeter() {
