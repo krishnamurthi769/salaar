@@ -40,6 +40,19 @@ WORKER_SCHEMA: dict[str, Any] = {
     },
 }
 
+# The figures the Finance agent's runway needs, extracted from the user's message. The
+# model is good at pulling these out; the calculation itself is then done by the tool, in
+# Python, so the number never depends on the model's arithmetic.
+FINANCE_INPUT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "cash_balance": {"type": ["number", "null"]},
+        "monthly_burn": {"type": ["number", "null"]},
+        "monthly_revenue": {"type": ["number", "null"]},
+        "one_time_capex": {"type": ["number", "null"]},
+    },
+}
+
 CRITIC_SCHEMA: dict[str, Any] = {
     "type": "object",
     "required": ["passed", "reasons", "rework"],

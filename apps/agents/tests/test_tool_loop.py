@@ -59,23 +59,24 @@ class ScriptedRouter:
 
 @pytest.mark.django_db
 def test_a_worker_runs_a_requested_tool_and_the_result_reaches_the_answer():
+    # The Operations agent has tools but no forced calculation, so this isolates the
+    # model-driven loop: the model asks for a tool, it runs, the result comes back.
     user = mk()
-    run = new_run(user)
+    run = new_run(user, goal="work out the setup cost")
     router = ScriptedRouter([
-        answer(tool_requests=[{"tool": "runway_calculator",
-                               "args": {"cash_balance": 700000, "monthly_burn": 60000}}],
+        answer(tool_requests=[{"tool": "calculator", "args": {"expression": "700000/60000"}}],
                summary="", findings=[]),
-        answer(summary="Runway is 11.7 months.", findings=["Runway is 11.7 months"]),
+        answer(summary="It works out to about 11.67.", findings=["about 11.67"]),
     ])
-    result = run_worker(WORKERS["analysis"], {"goal": "What is my runway?", "pending_tools": []},
+    result = run_worker(WORKERS["operations"], {"goal": "work out the setup cost", "pending_tools": []},
                         ctx_for(run, router))
 
-    row = ToolCall.objects.filter(run=run, tool="runway_calculator").first()
+    row = ToolCall.objects.filter(run=run, tool="calculator").first()
     assert row is not None, "the requested tool must actually run and be recorded"
     assert row.status == "done"
     # The computed result was fed back into the second model call.
-    assert "runway_months" in router.calls[1] or "11.7" in router.calls[1]
-    assert any(o["tool"] == "runway_calculator" and o["status"] == "ok" for o in result["tool_outputs"])
+    assert "value" in router.calls[1] or "11.66" in router.calls[1]
+    assert any(o["tool"] == "calculator" and o["status"] == "ok" for o in result["tool_outputs"])
     assert result["status"] == "completed"
     assert len(router.calls) == 2  # one request round, then the answer
 
