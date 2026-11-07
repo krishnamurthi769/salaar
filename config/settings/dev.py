@@ -1,5 +1,9 @@
 """Local development settings."""
 from .base import *  # noqa: F403
+from .base import SECRET_KEY
+from .signing_key import require_safe_signing_key
+
+require_safe_signing_key(SECRET_KEY, environment="development")
 
 DEBUG = True
 ALLOWED_HOSTS = ["*"]

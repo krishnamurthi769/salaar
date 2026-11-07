@@ -20,7 +20,7 @@ otherwise. What follows is what was checked, what it found, and what is genuinel
 
 | Check | Result |
 |---|---|
-| `SECRET_KEY` default | **Guarded.** `prod.py` refuses to boot on an insecure key |
+| `SECRET_KEY` default | **Guarded.** `config/settings/signing_key.py` refuses missing and placeholder keys in development and production, and weak or CI keys in production |
 | Production `DEBUG` | **Forced False** in `prod.py` |
 | Raw SQL injection | **All parameterised** — every `cursor.execute` takes a params list |
 | Outbound calls without a timeout | **None.** All have one |

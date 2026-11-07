@@ -62,9 +62,12 @@ fi
 # ---------------------------------------------------------------- 4. .env
 if [ ! -f ".env" ]; then
   # Leave DATABASE_URL commented out, so a first run needs no PostgreSQL.
-  sed -E 's|^[[:space:]]*#?[[:space:]]*DATABASE_URL[[:space:]]*=.*$|# DATABASE_URL=postgres://salaar:salaar@localhost:5432/salaar|' \
+  # The template's signing key is a public placeholder, so each install gets its own.
+  SIGNING_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(64))')"
+  sed -E -e 's|^[[:space:]]*#?[[:space:]]*DATABASE_URL[[:space:]]*=.*$|# DATABASE_URL=postgres://salaar:salaar@localhost:5432/salaar|' \
+    -e "s|^[[:space:]]*DJANGO_SECRET_KEY[[:space:]]*=.*$|DJANGO_SECRET_KEY=${SIGNING_KEY}|" \
     .env.example > .env
-  ok ".env created - running on SQLite"
+  ok ".env created with a unique signing key - running on SQLite"
   warn "to get real answers, add your model key to .env (see START.md)"
 else
   ok ".env already exists - leaving it untouched"

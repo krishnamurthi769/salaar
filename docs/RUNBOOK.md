@@ -242,7 +242,7 @@ run. Beat runs the whole set daily at 03:15 IST.
 | Symptom | Likely cause | Action |
 | --- | --- | --- |
 | `ImproperlyConfigured: DATABASE_URL must be set` | started with `config.settings.prod` and no env | set `DATABASE_URL`, or use `config.settings.dev` locally |
-| `ImproperlyConfigured: DJANGO_SECRET_KEY` | production with the placeholder key | set a real 50-char random secret |
+| `ImproperlyConfigured: DJANGO_SECRET_KEY` | missing or placeholder key, or in production a weak or CI key | run the command in the error, put the result in `.env`, restart. This logs out existing sessions |
 | `/v1/ready` returns 503 | database unreachable | check `DATABASE_URL`, then the DB container |
 | 401 on every call | missing/expired access token | refresh, or log in again |
 | `/v1/chat` returns `refusal` for a normal question | the request matched an out-of-scope rule | check `apps/guardrails/scope.py`; refine the rule or rephrase |

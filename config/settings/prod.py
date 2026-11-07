@@ -2,14 +2,14 @@
 from django.core.exceptions import ImproperlyConfigured
 
 from .base import *  # noqa: F403
-from .base import env
+from .base import SECRET_KEY, env
+from .signing_key import require_safe_signing_key
 
 DEBUG = False
 
 if not env("DATABASE_URL"):
     raise ImproperlyConfigured("DATABASE_URL must be set in production (PostgreSQL).")
-if SECRET_KEY.startswith("insecure-"):  # noqa: F405
-    raise ImproperlyConfigured("DJANGO_SECRET_KEY must be set to a real secret in production.")
+require_safe_signing_key(SECRET_KEY, environment="production")
 if not env("DJANGO_ALLOWED_HOSTS"):
     raise ImproperlyConfigured("DJANGO_ALLOWED_HOSTS must be set in production.")
 

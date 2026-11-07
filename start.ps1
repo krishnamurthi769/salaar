@@ -76,11 +76,20 @@ if (-not $SkipInstall) {
 # ---------------------------------------------------------------- 4. .env
 $envFile = Join-Path $root ".env"
 if (-not (Test-Path $envFile)) {
+    # The template's signing key is a public placeholder, so each install gets its own.
+    # Generated first, so a failure here can't leave a placeholder .env behind.
+    $signingKey = python -c "import secrets; print(secrets.token_urlsafe(64))"
+    if ($LASTEXITCODE -ne 0 -or -not $signingKey) {
+        Warn "could not generate a signing key - run this script again"
+        exit 1
+    }
     Copy-Item ".env.example" ".env"
     # Leave DATABASE_URL commented out so a first run needs no PostgreSQL.
     (Get-Content ".env") -replace '^\s*#?\s*DATABASE_URL\s*=.*$',
         '# DATABASE_URL=postgres://salaar:salaar@localhost:5432/salaar' | Set-Content ".env"
-    Ok ".env created - running on SQLite"
+    (Get-Content ".env") -replace '^\s*DJANGO_SECRET_KEY\s*=.*$',
+        "DJANGO_SECRET_KEY=$signingKey" | Set-Content ".env"
+    Ok ".env created with a unique signing key - running on SQLite"
     Warn "to get real answers, add your model key to .env (see the note below)"
 } else {
     Ok ".env already exists - leaving it untouched"
