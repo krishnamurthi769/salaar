@@ -22,6 +22,21 @@ WORKER_SCHEMA: dict[str, Any] = {
         "evidence": {"type": "array", "items": {"type": "string"}},
         "risks": {"type": "array", "items": {"type": "string"}},
         "requires_review": {"type": "boolean"},
+        # A worker may ask to run tools before it answers. Python validates each request
+        # against the agent's permissions and executes it; the results are returned to the
+        # worker, which then answers with an empty tool_requests. Deterministic work
+        # (arithmetic, lookups) belongs here, not in the model's own prose.
+        "tool_requests": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["tool"],
+                "properties": {
+                    "tool": {"type": "string"},
+                    "args": {"type": "object"},
+                },
+            },
+        },
     },
 }
 

@@ -43,6 +43,7 @@ class RunContext:
         crash_on: set[str] | None = None,
         worker_overrides: dict | None = None,
         max_concurrency: int = 1,
+        max_tool_calls: int = 0,
     ) -> None:
         self.run = run
         self.router = router
@@ -54,6 +55,7 @@ class RunContext:
         self.crash_on = crash_on or set()
         self.worker_overrides = worker_overrides or {}
         self.max_concurrency = max_concurrency
+        self.max_tool_calls = max_tool_calls
 
     # -- persistence -------------------------------------------------------
     def checkpoint(self, state: dict) -> None:

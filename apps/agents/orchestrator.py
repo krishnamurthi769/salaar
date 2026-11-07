@@ -36,6 +36,7 @@ class AgentOrchestrator:
             crash_on=options.get("crash_on"),
             worker_overrides=options.get("worker_overrides"),
             max_concurrency=options.get("max_concurrency", settings.AGENTS_MAX_CONCURRENCY),
+            max_tool_calls=options.get("max_tool_calls", settings.AGENTS_MAX_TOOL_CALLS),
         )
 
     def run(

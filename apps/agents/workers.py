@@ -59,7 +59,16 @@ class WorkerSpec:
             "requires it, return empty findings and name the problem in 'risks'."
         )
         if self.tools:
-            prompt += f"\n\nAvailable tools: {', '.join(self.tools)}."
+            prompt += (
+                "\n\nYou can use tools. To use one, return your JSON with a non-empty "
+                '"tool_requests": [{"tool": "<name>", "args": { ... }}] and leave "findings" '
+                "empty for that turn. The results are handed back to you and you answer on the "
+                "next turn. For ANY arithmetic, unit economics, runway or other calculation, "
+                "call the calculator or runway_calculator tool rather than working it out "
+                "yourself — the tool is exact and you are not. When you have what you need, "
+                'answer with "tool_requests": []. Request only the tools listed below.\n'
+                f"Available tools: {', '.join(self.tools)}."
+            )
         return prompt
 
     @property
@@ -305,7 +314,8 @@ class WorkerOutputError(RuntimeError):
 
 def run_worker(spec: WorkerSpec, state: dict, ctx) -> dict:
     """Execute one worker through the router, inside the run's token budget."""
-    from apps.agents.tools import Risk, ToolApprovalRequired, ToolPolicy, get as get_tool
+    from apps.agents.tools import Risk, ToolPolicy
+    from apps.agents.tools import get as get_tool
 
     logger.info("worker", extra={
         "event": "layer_worker", "agent": spec.name, "prompt": spec.fingerprint,
@@ -364,28 +374,94 @@ def run_worker(spec: WorkerSpec, state: dict, ctx) -> dict:
             ChatMessage(role="system", content=f"--- TOOL EXECUTION RESULTS ---\n{json.dumps(tool_outputs, default=str)}")
         )
 
-    completion = ctx.router.complete(
-        messages,
-        tier="fast",
-        temperature=0.1,
-        max_tokens=spec.max_tokens or ctx.worker_max_tokens,
-        json_schema=WORKER_SCHEMA,
-        reasoning_effort=spec.reasoning_effort or ctx.worker_reasoning_effort,
-    )
-    try:
-        payload = json.loads(completion.text)
-    except json.JSONDecodeError as exc:
-        # A reasoning model can spend its entire budget thinking and return prose
-        # instead of the JSON we asked for. Say so, rather than surfacing a bare
-        # JSONDecodeError that reads like a code fault.
-        raise WorkerOutputError(
-            f"{spec.role} returned no usable JSON "
-            f"({completion.usage.output_tokens} tokens out). If the model reasons before "
-            f"answering, raise AGENTS_WORKER_MAX_TOKENS — {ctx.worker_max_tokens} is too "
-            f"small for it to finish thinking and still answer."
-        ) from exc
+    # The worker may ask to run tools before it answers. Each round executes the tools it
+    # requested — validated against this agent's permissions, through the same policy that
+    # records every call — and feeds the results back, so a figure comes from a deterministic
+    # tool rather than from the model's arithmetic.
+    max_tool_calls = max(0, int(getattr(ctx, "max_tool_calls", 0) or 0))
+    total_tokens = 0
+    payload: Any = None
+
+    for round_index in range(max_tool_calls + 1):
+        completion = ctx.router.complete(
+            messages,
+            tier="fast",
+            temperature=0.1,
+            max_tokens=spec.max_tokens or ctx.worker_max_tokens,
+            json_schema=WORKER_SCHEMA,
+            reasoning_effort=spec.reasoning_effort or ctx.worker_reasoning_effort,
+        )
+        total_tokens += completion.usage.total
+        try:
+            payload = json.loads(completion.text)
+        except json.JSONDecodeError as exc:
+            # A reasoning model can spend its entire budget thinking and return prose
+            # instead of the JSON we asked for. Say so, rather than surfacing a bare
+            # JSONDecodeError that reads like a code fault.
+            raise WorkerOutputError(
+                f"{spec.role} returned no usable JSON "
+                f"({completion.usage.output_tokens} tokens out). If the model reasons before "
+                f"answering, raise AGENTS_WORKER_MAX_TOKENS — {ctx.worker_max_tokens} is too "
+                f"small for it to finish thinking and still answer."
+            ) from exc
+
+        requests = payload.get("tool_requests") if isinstance(payload, dict) else None
+        # No tools asked for, or this was the final allowed round: take this as the answer.
+        if not requests or round_index == max_tool_calls:
+            break
+
+        round_results = _run_tool_requests(
+            requests, spec=spec, policy=policy, run_obj=run_obj, owner=owner,
+            limit=max_tool_calls,
+        )
+        tool_outputs.extend(round_results)
+        guidance = (
+            "The tool budget is almost spent; answer now with an empty tool_requests."
+            if round_index == max_tool_calls - 1 else
+            "Use these results. Do not repeat a call with the same arguments. When you have "
+            "enough, answer with an empty tool_requests."
+        )
+        messages.append(ChatMessage(
+            role="system",
+            content=f"--- TOOL RESULTS ---\n{json.dumps(round_results, default=str)}\n\n{guidance}",
+        ))
+
     result = validate_worker_result(payload, spec=spec)
-    result["tokens"] = completion.usage.total
+    result["tokens"] = total_tokens
     if tool_outputs:
         result["tool_outputs"] = tool_outputs
     return result
+
+
+def _run_tool_requests(requests, *, spec: WorkerSpec, policy, run_obj, owner, limit: int) -> list[dict]:
+    """Execute the tools a worker asked for, each checked against its permissions.
+
+    A denial or a tool failure is returned as data the worker can reason about, never
+    raised — except an approval requirement, which must pause the whole run so a human can
+    decide. Every executed call is recorded by the policy, so the agent panel can show what
+    truly ran rather than what was merely offered.
+    """
+    from apps.agents.tools import ToolApprovalRequired, ToolError
+
+    results: list[dict] = []
+    for request in list(requests)[: max(1, limit)]:
+        if not isinstance(request, dict):
+            continue
+        tool_name = request.get("tool")
+        tool_args = request.get("args")
+        if not isinstance(tool_args, dict):
+            tool_args = {}
+        if not tool_name or tool_name not in spec.tools:
+            results.append({
+                "tool": tool_name, "status": "denied",
+                "error": f"{spec.name} is not permitted to use '{tool_name}'.",
+            })
+            continue
+        try:
+            output = policy.run(tool_name, tool_args, run=run_obj, owner=owner)
+            results.append({"tool": tool_name, "args": tool_args, "status": "ok", "output": output})
+        except ToolApprovalRequired:
+            raise
+        except ToolError as exc:
+            results.append({"tool": tool_name, "args": tool_args, "status": "failed", "error": exc.code})
+    return results
