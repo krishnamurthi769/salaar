@@ -73,6 +73,23 @@ def test_the_runway_is_computed_by_the_tool_not_the_model():
 
 
 @pytest.mark.django_db
+def test_string_inputs_from_the_model_are_coerced():
+    # The model does not always return numbers as the schema asks; "7,00,000" must still work.
+    user = mk()
+    run = new_run(user, "Cash is 7 lakh, burn 60,000 a month — what is my runway?")
+    router = ScriptedRouter([
+        {"cash_balance": "7,00,000", "monthly_burn": "60000", "monthly_revenue": None, "one_time_capex": None},
+        answer(summary="11.7 months, per the tool.", findings=["11.7 months"]),
+    ])
+    result = run_worker(WORKERS["analysis"], {"goal": run.goal, "pending_tools": []}, ctx_for(run, router))
+
+    row = ToolCall.objects.filter(run=run, tool="runway_calculator").first()
+    assert row is not None and row.status == "done"
+    forced = [o for o in result["tool_outputs"] if o.get("status") == "forced"][0]
+    assert forced["output"]["runway_months"] == 11.7
+
+
+@pytest.mark.django_db
 def test_no_numbers_means_no_invented_calculation():
     user = mk()
     run = new_run(user, "I have a budget but have not said how much — help me plan spending.")

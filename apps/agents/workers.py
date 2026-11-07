@@ -522,7 +522,11 @@ def _forced_finance_calculation(spec: WorkerSpec, state: dict, ctx, policy, run_
                     "crore is 20000000). Use null for any not stated. Return only JSON.")),
                 ChatMessage(role="user", content=goal),
             ],
-            tier="fast", temperature=0.0, max_tokens=200, json_schema=FINANCE_INPUT_SCHEMA,
+            # Reasoning OFF and real headroom: a reasoning model with a tiny budget spends it
+            # all thinking and returns an empty string, which silently disabled this step.
+            tier="fast", temperature=0.0, max_tokens=400,
+            reasoning_effort=getattr(ctx, "worker_reasoning_effort", "off") or "off",
+            json_schema=FINANCE_INPUT_SCHEMA,
         )
         tokens = extraction.usage.total
         inputs = json.loads(extraction.text)
@@ -531,17 +535,26 @@ def _forced_finance_calculation(spec: WorkerSpec, state: dict, ctx, policy, run_
     if not isinstance(inputs, dict):
         return [], tokens
 
-    def _num(value):
-        return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+    from apps.agents.tools import _parse_financial_amount
 
-    cash = _num(inputs.get("cash_balance"))
-    burn = _num(inputs.get("monthly_burn"))
+    def _amount(value):
+        """Coerce whatever the model returned (number, "7,00,000", "7 lakh") to a float, or
+        None when absent/unparseable — the model does not always honour the number type."""
+        if value in (None, "", "null") or isinstance(value, bool):
+            return None
+        try:
+            return _parse_financial_amount(value)
+        except (ValueError, TypeError):
+            return None
+
+    cash = _amount(inputs.get("cash_balance"))
+    burn = _amount(inputs.get("monthly_burn"))
     if cash is None or burn is None:
         return [], tokens  # not a runway question, or the inputs are not stated: invent nothing
 
     args = {"cash_balance": cash, "monthly_burn": burn}
     for optional in ("monthly_revenue", "one_time_capex"):
-        value = _num(inputs.get(optional))
+        value = _amount(inputs.get(optional))
         if value is not None:
             args[optional] = value
     try:
