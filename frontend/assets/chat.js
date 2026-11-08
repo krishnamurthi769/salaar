@@ -925,7 +925,8 @@ function showRoster(agents, active) {
 /** A `step` event updates the rail as well as the transcript panel. */
 function markAgent(node, status) {
   const map = { retrieval: "retrieval", analysis: "analysis", strategy: "strategy",
-                marketing: "marketing", critic: "critic" };
+                marketing: "marketing", legal: "legal", operations: "operations",
+                product: "product", critic: "critic" };
   const name = map[node] ?? (node === "plan" ? "coordinator" : null);
   if (name && els.rail) setAgentState(els.rail, name, status);
   if (node === "finalize" && els.rail) {
@@ -987,6 +988,15 @@ async function attachFile(file) {
     renderAttachment(file.name, 0, "error");
     setStatus("");
     toast(error.message ?? "That file could not be read.", "error");
+  }
+}
+
+/** Upload every picked file, one at a time so the status line and chips stay legible.
+ *  The Attach button called this and it was never defined, so the button silently threw
+ *  and nothing uploaded (D-55). */
+async function handleAttachments(files) {
+  for (const file of Array.from(files || [])) {
+    await attachFile(file);
   }
 }
 
@@ -1482,7 +1492,14 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
     state.controller = null;
     els.send.disabled = false;
     els.stop.hidden = true;
-    // Category chips integration
+    els.input.focus();
+  }
+}
+
+/** Task chips and conversation search. Wired once at load.
+ *  These listeners used to sit inside send()'s cleanup, so they did nothing until the
+ *  first message was sent and then stacked a fresh listener on every send (D-12). */
+function wireTaskControls() {
   document.querySelectorAll(".category-chip").forEach((chip) => {
     chip.addEventListener("click", () => {
       document.querySelectorAll(".category-chip").forEach((c) => c.classList.remove("active"));
@@ -1508,7 +1525,6 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
     });
   });
 
-  // Conversation search integration
   const convSearch = document.getElementById("conv-search");
   if (convSearch) {
     convSearch.addEventListener("input", (e) => {
@@ -1521,9 +1537,6 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
       const filtered = state.cachedConversations.filter(c => (c.title || "").toLowerCase().includes(q));
       renderRecentList(filtered);
     });
-  }
-
-  els.input.focus();
   }
 }
 
@@ -1867,6 +1880,9 @@ export async function initChat() {
     event.target.value = "";
     handleAttachments(files);
   });
+
+  // Chips and conversation search work from first load, not only after the first send.
+  wireTaskControls();
 
   // Dropping a file on the transcript should work too.
   const dropZone = document.querySelector(".chat");

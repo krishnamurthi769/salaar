@@ -61,6 +61,43 @@ body.app-body {
 .nav-top a:hover { background: var(--bg-3); color: var(--ink); }
 .nav-top a.on { color: var(--ink); background: var(--bg-3); font-weight: 500; }
 
+/* Mobile navigation: a hamburger that opens a slide-in drawer. Hidden on desktop,
+   where the inline nav is used. */
+.nav-toggle {
+  display: none; width: 44px; height: 44px; margin: -4px 4px -4px -6px;
+  align-items: center; justify-content: center;
+  border: 0; background: transparent; color: var(--ink); cursor: pointer;
+}
+.nav-toggle svg { width: 22px; height: 22px; }
+
+.drawer-backdrop { position: fixed; inset: 0; z-index: 39; background: rgba(0,0,0,.38); }
+.drawer-backdrop[hidden] { display: none; }
+
+.drawer {
+  position: fixed; top: 0; left: 0; z-index: 40;
+  width: min(84vw, 320px); height: 100%;
+  background: var(--bg); border-right: 1px solid var(--line); box-shadow: var(--shadow);
+  padding: calc(env(safe-area-inset-top) + 12px) 14px calc(env(safe-area-inset-bottom) + 18px);
+  display: flex; flex-direction: column; gap: 4px; overflow-y: auto;
+  transform: translateX(-102%); transition: transform .22s ease;
+}
+.drawer.open { transform: translateX(0); }
+.drawer-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.drawer-title { font-family: var(--f-mono); font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
+.drawer-links { display: flex; flex-direction: column; gap: 2px; }
+.drawer-link {
+  display: flex; align-items: center; min-height: 48px; padding: 0 12px;
+  border-radius: var(--r-sm); text-decoration: none; color: var(--ink-2); font-size: 15px;
+}
+.drawer-link:hover { background: var(--bg-3); color: var(--ink); }
+.drawer-link.on { background: var(--bg-3); color: var(--ink); font-weight: 500; }
+.drawer-foot { margin-top: auto; padding-top: 14px; border-top: 1px solid var(--line); }
+.drawer-foot .btn { width: 100%; text-align: center; min-height: 44px; }
+body.drawer-open { overflow: hidden; }
+
+/* A wide table scrolls inside its own bubble instead of stretching the whole page. */
+.viz-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+
 .top-act { margin-left: auto; display: flex; align-items: center; gap: 10px; }
 
 .meter {
@@ -364,8 +401,45 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; border: 1
   .chat-side { display: none; }
 }
 @media (max-width: 640px) {
-  .nav-top { display: none; }
   .meter-plan { display: none; }
+}
+
+/* Phones and small tablets: hamburger instead of the inline nav, and give the
+   conversation back the vertical space the chrome was taking. */
+@media (max-width: 900px) {
+  .nav-top { display: none; }
+  .nav-toggle { display: inline-flex; }
+  .top { gap: 10px; padding: 10px 14px; }
+  .top-act { gap: 8px; }
+  .top-act-signout { display: none; }   /* Sign out lives in the drawer on mobile */
+
+  /* Higher specificity than the later base rule, so it actually hides. Explicit language
+     and document-style selection move off the phone; Auto still detects the typed language. */
+  .app-body .view-controls { display: none; }
+  .engine-strip { padding: 7px 14px; gap: 8px 14px; font-size: 11.5px; }
+  .engine-strip .engine-row.caps { display: none; }
+  .app-main { padding: 0 14px; }
+  .chat { padding-top: 12px; }
+  .chat-head { flex-wrap: wrap; row-gap: 8px; margin-bottom: 8px; }
+  .chat-head h1 { font-size: 19px; }
+  .chat.has-messages .chat-head p { display: none; }
+  .chat.has-messages .chat-head h1 { display: none; }  /* reclaim height while reading */
+  .chat-actions { gap: 6px; }
+  .chat-actions a[href*="intelligence"] { display: none; }  /* reachable from the menu */
+  .chat.has-messages .suggestions { display: none; }
+
+  /* 16px inputs avoid iOS zoom-on-focus; 44px controls are comfortable to tap. */
+  .composer textarea, .lang-select, #conv-search, .clarify-custom-input,
+  .upload input[type="text"], .upload textarea, .field input { font-size: 16px; }
+  .ico { width: 44px; height: 44px; }
+  .category-chip { min-height: 40px; }
+  .composer { margin-bottom: calc(8px + env(safe-area-inset-bottom)); }
+}
+
+/* The narrowest phones: shorten the brand and meter so the header never overflows. */
+@media (max-width: 380px) {
+  .brand .sep, .brand .sub { display: none; }
+  .meter { padding: 6px 10px; }
 }
 
 /* Motion is a preference, not a requirement. */
