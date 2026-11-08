@@ -159,6 +159,9 @@ STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
+# Files under MEDIA_ROOT are served only through signed, expiring links (see
+# apps/core/signed_media.py); this is how long such a link stays valid.
+MEDIA_URL_MAX_AGE = env.int("MEDIA_URL_MAX_AGE", default=7 * 24 * 3600)
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # --- celery / cache -------------------------------------------------------

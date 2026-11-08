@@ -72,8 +72,9 @@ class PowerPointBuilder:
         prs.save(abs_path)
         file_size = os.path.getsize(abs_path)
 
-        url_prefix = getattr(settings, "MEDIA_URL", "/media/").rstrip("/")
-        download_url = f"{url_prefix}/{rel_dir.replace('\\', '/')}/{filename}"
+        from apps.core.signed_media import signed_media_url
+
+        download_url = signed_media_url(f"{rel_dir}/{filename}")
 
         titles = [s.title for s in outline.slides]
 

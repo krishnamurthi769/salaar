@@ -99,8 +99,9 @@ class OpenAIImageProvider(ImageGenerationProvider):
         with open(abs_path, "wb") as f:
             f.write(img_bytes)
 
-        url_prefix = getattr(settings, "MEDIA_URL", "/media/").rstrip("/")
-        file_url = f"{url_prefix}/{rel_dir.replace('\\', '/')}/{filename}"
+        from apps.core.signed_media import signed_media_url
+
+        file_url = signed_media_url(f"{rel_dir}/{filename}")
 
         cost_usd = DALLE3_HD_USD if cfg.quality == "hd" else DALLE3_STANDARD_USD
         cost_inr = cost_usd * INR_PER_USD
@@ -178,8 +179,9 @@ class OpenAIImageProvider(ImageGenerationProvider):
         with open(abs_path, "wb") as f:
             f.write(img_bytes)
 
-        url_prefix = getattr(settings, "MEDIA_URL", "/media/").rstrip("/")
-        file_url = f"{url_prefix}/{rel_dir.replace('\\', '/')}/{filename}"
+        from apps.core.signed_media import signed_media_url
+
+        file_url = signed_media_url(f"{rel_dir}/{filename}")
 
         cost_inr = 0.020 * INR_PER_USD
 

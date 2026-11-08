@@ -106,8 +106,9 @@ class SimulatedImageProvider(ImageGenerationProvider):
         with open(abs_path, "wb") as f:
             f.write(img_bytes)
 
-        url_prefix = getattr(settings, "MEDIA_URL", "/media/").rstrip("/")
-        file_url = f"{url_prefix}/{rel_dir.replace('\\', '/')}/{filename}"
+        from apps.core.signed_media import signed_media_url
+
+        file_url = signed_media_url(f"{rel_dir}/{filename}")
         duration_ms = (time.perf_counter() - t0) * 1000.0
 
         return GeneratedImage(
@@ -175,8 +176,9 @@ class SimulatedImageProvider(ImageGenerationProvider):
         with open(abs_path, "wb") as f:
             f.write(img_bytes)
 
-        url_prefix = getattr(settings, "MEDIA_URL", "/media/").rstrip("/")
-        file_url = f"{url_prefix}/{rel_dir.replace('\\', '/')}/{filename}"
+        from apps.core.signed_media import signed_media_url
+
+        file_url = signed_media_url(f"{rel_dir}/{filename}")
         duration_ms = (time.perf_counter() - t0) * 1000.0
 
         return GeneratedImage(
