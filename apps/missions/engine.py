@@ -48,6 +48,84 @@ def plan_for(mission: Mission) -> list[dict]:
     ]
 
 
+# Every draft carries this banner, so work-in-progress can never be mistaken for a finished,
+# approved document. Approval replaces it with an approval line; the draft record keeps the
+# banner as the exact history of what a person reviewed.
+DRAFT_BANNER = (
+    "> **This is a draft.** It has not been approved. Nothing here is final until a person "
+    "reviews it and approves it."
+)
+
+
+def _strip_banner(draft: str) -> str:
+    """Recover the body a draft was built from, without its draft banner."""
+    if draft.startswith(DRAFT_BANNER):
+        return draft[len(DRAFT_BANNER):].lstrip("\n")
+    return draft
+
+
+def finish_draft(mission: Mission, body: str) -> Mission:
+    """Store the work as a draft and stop — the system never finalises its own work.
+
+    The mission moves to AWAITING_APPROVAL and waits for a person. The body is stored as
+    given; refusing an empty draft is the endpoint's job, not the engine's, so the state
+    machine stays simple and predictable.
+    """
+    mission.draft = f"{DRAFT_BANNER}\n\n{body}"
+    mission.status = Mission.Status.AWAITING_APPROVAL
+    mission.save(update_fields=["draft", "status", "updated_at"])
+    record(mission, MissionEvent.Kind.DRAFTED, label="Draft ready for your approval")
+    return mission
+
+
+def approve(mission: Mission, user, note: str = "") -> Mission:
+    """A person takes responsibility for the draft; only then does a deliverable exist.
+
+    Refused unless the mission is actually waiting (ValueError) and the person may approve
+    for this business (PermissionError) — never a viewer or a stranger. The deliverable is
+    the reviewed body with the draft banner replaced by a dated approval line; the draft
+    record is left untouched as the history of what was approved.
+    """
+    if mission.status != Mission.Status.AWAITING_APPROVAL:
+        raise ValueError("This mission is not waiting for approval.")
+    if not mission.can_approve(user):
+        raise PermissionError("You do not have permission to approve this mission.")
+
+    who = getattr(user, "full_name", "") or getattr(user, "email", "") or "a reviewer"
+    when = timezone.now()
+    approval_line = f"*Approved by {who} on {when:%d %B %Y}.*"
+    note = (note or "").strip()
+    if note:
+        approval_line += f"\n\n> {note}"
+
+    mission.deliverable = f"{approval_line}\n\n{_strip_banner(mission.draft)}"
+    mission.status = Mission.Status.COMPLETED
+    mission.approved_by = user
+    mission.approved_at = when
+    mission.save(update_fields=["deliverable", "status", "approved_by", "approved_at",
+                                "updated_at"])
+    record(mission, MissionEvent.Kind.APPROVED,
+           label=f"Approved by {getattr(user, 'email', '') or 'a reviewer'}")
+    return mission
+
+
+def reject(mission: Mission, user, reason: str = "") -> Mission:
+    """Send the draft back with a reason. No reason, no rejection — a rejection that teaches
+    nothing is refused. No deliverable is produced."""
+    reason = (reason or "").strip()
+    if not reason:
+        raise ValueError("Say why you are sending this back, so the next draft can fix it.")
+    if not mission.can_approve(user):
+        raise PermissionError("You do not have permission to reject this mission.")
+
+    mission.status = Mission.Status.REJECTED
+    mission.rejection_reason = reason
+    mission.save(update_fields=["status", "rejection_reason", "updated_at"])
+    record(mission, MissionEvent.Kind.REJECTED,
+           label=f"Sent back by {getattr(user, 'email', '') or 'a reviewer'}", reason=reason)
+    return mission
+
+
 def generate_business_blueprint(
     mission: Mission,
     *,
