@@ -8,7 +8,7 @@ from pathlib import Path
 
 from django.core.files.base import ContentFile
 from django.db.models import Count, Q
-from django.http import HttpResponse, Http404
+from django.http import Http404, HttpResponse
 from rest_framework import status
 from rest_framework.generics import ListAPIView, RetrieveDestroyAPIView, RetrieveUpdateDestroyAPIView
 from rest_framework.parsers import FormParser, MultiPartParser
@@ -23,7 +23,12 @@ from apps.conversations.serializers import (
     ConversationSerializer,
     ConversationUpdateSerializer,
 )
-from apps.knowledge.extract import extract_text, validate_file_security, MaliciousFileRejected, UnsupportedDocumentType
+from apps.knowledge.extract import (
+    MaliciousFileRejected,
+    UnsupportedDocumentType,
+    extract_text,
+    validate_file_security,
+)
 from apps.organisations.scoped import org_for
 
 
@@ -236,4 +241,39 @@ class ConversationAttachmentFileView(APIView):
         response = HttpResponse(attachment.file.read(), content_type=attachment.content_type)
         response["Content-Disposition"] = f'inline; filename="{attachment.filename}"'
         return response
+
+
+class ConversationAgentActivityView(APIView):
+    """GET /v1/conversations/{id}/agent-activity — the tools that ACTUALLY ran for each
+    message, so the agent panel can be restored truthfully on reload. Only recorded tool
+    calls are returned, scoped to the owner; raw arguments are never exposed."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk):
+        org = org_for(request)
+        qs = Conversation.objects.filter(pk=pk)
+        if org:
+            qs = qs.filter(Q(organization=org) | Q(user=request.user, organization__isnull=True))
+        else:
+            qs = qs.filter(user=request.user)
+        conversation = qs.first()
+        if conversation is None:
+            raise Http404("Conversation not found or access denied.")
+
+        from apps.agents.models import AgentRun
+
+        runs = (
+            AgentRun.objects.filter(message__conversation=conversation, owner=request.user)
+            .prefetch_related("tool_calls")
+        )
+        activity = []
+        for run in runs:
+            tools = [
+                {"tool": call.tool, "status": call.status, "ms": call.latency_ms}
+                for call in run.tool_calls.all().order_by("created_at")
+            ]
+            if tools:
+                activity.append({"message_id": str(run.message_id), "tools": tools})
+        return Response(activity)
 

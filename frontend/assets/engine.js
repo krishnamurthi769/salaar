@@ -97,7 +97,6 @@ export function renderAgentsRail(host, roster, activeNames = []) {
       <span class="agent-body">
         <b>${escape(agent.role)}</b>
         <span class="agent-focus">${escape(agent.focus ?? "")}</span>
-        ${agent.tools?.length ? `<span class="agent-tools">${agent.tools.map((t) => `<code>${escape(t)}</code>`).join("")}</span>` : ""}
       </span>
       <span class="agent-state" data-state>${active.has(agent.name) ? "queued" : "idle"}</span>
     </li>`).join("");

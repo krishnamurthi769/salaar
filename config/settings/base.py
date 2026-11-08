@@ -347,6 +347,11 @@ LLM_REASONING_EFFORT = env("LLM_REASONING_EFFORT", default="off")
 ALERT_WEBHOOK_URL = env("ALERT_WEBHOOK_URL", default="")
 
 AGENTS_MAX_REWORK = env.int("AGENTS_MAX_REWORK", default=2)
+# How many rounds of model-requested tool calls a single worker may make before it must
+# answer. Each round is another model call, so this bounds both latency and spend; the
+# arithmetic itself stays in the deterministic tools, never in the model. 0 disables the
+# loop (a worker then answers in one pass, as before).
+AGENTS_MAX_TOOL_CALLS = env.int("AGENTS_MAX_TOOL_CALLS", default=3)
 AGENTS_MAX_ITERATIONS = env.int("AGENTS_MAX_ITERATIONS", default=25)
 # How many specialists may work at once.
 #

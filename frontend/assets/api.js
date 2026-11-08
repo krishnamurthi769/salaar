@@ -337,6 +337,16 @@ export async function conversation(id) {
   return request(`/v1/conversations/${id}`);
 }
 
+/** The tools that actually ran for each message, to restore the agent panel on reload. */
+export async function agentActivity(id) {
+  if (cfg().demo) return [];
+  try {
+    return await request(`/v1/conversations/${id}/agent-activity`);
+  } catch {
+    return [];  // best-effort: a restored thread still renders without it
+  }
+}
+
 /* --------------------------------------------------------------- streaming */
 
 /** Parse an SSE byte stream into events. Tolerant of chunk boundaries. */

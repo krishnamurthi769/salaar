@@ -11,7 +11,7 @@ from apps.agents import memory as memory_module
 from apps.agents.models import AgentRun, RunStatus
 from apps.agents.runtime import RunContext, run_graph
 from apps.agents.runtime import resume as resume_run
-from apps.agents.workers import resolve_workers
+from apps.agents.workers import resolve_workers, tool_events
 from apps.llm.router import ModelRouter
 
 logger = logging.getLogger("salaar.agents")
@@ -36,6 +36,7 @@ class AgentOrchestrator:
             crash_on=options.get("crash_on"),
             worker_overrides=options.get("worker_overrides"),
             max_concurrency=options.get("max_concurrency", settings.AGENTS_MAX_CONCURRENCY),
+            max_tool_calls=options.get("max_tool_calls", settings.AGENTS_MAX_TOOL_CALLS),
         )
 
     def run(
@@ -106,7 +107,10 @@ class AgentOrchestrator:
             for node, status, snapshot in run_graph(ctx, state, worker_specs=worker_specs):
                 state = final_state = snapshot
                 yield ("step", {"node": node, "status": status,
-                                "tokens": int(snapshot.get("tokens_used", 0))})
+                                "tokens": int(snapshot.get("tokens_used", 0)),
+                                # Only the tools this worker actually ran, as a safe summary,
+                                # so the panel shows real execution rather than a static list.
+                                "tools": tool_events((snapshot.get("worker_results") or {}).get(node))})
                 if status in (RunStatus.AWAITING_HUMAN, RunStatus.AWAITING_HUMAN.value, "awaiting_human"):
                     yield ("approval_required", {
                         "node": node,

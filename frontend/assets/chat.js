@@ -7,7 +7,7 @@
  * re-derives any of it — ordering and `as_of` come from the server.
  */
 import {
-  ApiError, agents as fetchAgents, chatStream, conversation, conversations,
+  ApiError, agentActivity, agents as fetchAgents, chatStream, conversation, conversations,
   decideApproval, deleteConversation,
   dismissFinding, exportConversation, exportPdf, getDocument, isSignedIn, newIdempotencyKey,
   renameConversation, routine as fetchRoutine,
@@ -382,18 +382,34 @@ const NODE_LABEL = {
   run: "Run finished",
 };
 
+/** The tools a step actually ran, as small chips: name, duration, and the safe label on
+ *  hover. Empty string when nothing ran, so the panel never shows a decorative list. */
+function toolChips(tools) {
+  const list = Array.isArray(tools) ? tools.filter((t) => t && t.tool) : [];
+  if (!list.length) return "";
+  return `<span class="agents-tools">${list.map((t) => {
+    const ms = Number(t.ms) ? ` · ${Number(t.ms)}ms` : "";
+    const title = t.label ? ` title="${escapeHtml(t.label)}"` : "";
+    return `<code class="tool ${escapeHtml(t.status || "")}"${title}>${escapeHtml(t.tool)}${ms}</code>`;
+  }).join("")}</span>`;
+}
+
 function renderStep(panel, data) {
   const list = panel.querySelector('[data-role="list"]');
   const existing = list.querySelector(`[data-node="${CSS.escape(String(data.node))}"]`);
   const status = data.status === "done" ? "done" : data.status === "failed" ? "failed" : "running";
   const label = NODE_LABEL[data.node] ?? data.node;
+  // Keep tools already shown for this node if a later event arrives without them.
+  const prevTools = existing?.querySelector(".agents-tools")?.outerHTML ?? "";
+  const tools = toolChips(data.tools) || prevTools;
   const html = `
     <span class="agents-dot ${status}" aria-hidden="true"></span>
     <span class="agents-node">${escapeHtml(label)}</span>
     <span class="agents-state">${escapeHtml(status)}</span>
     ${status === "failed" && data.error
       ? `<span class="agents-error">${escapeHtml(String(data.error).slice(0, 300))}</span>`
-      : ""}`;
+      : ""}
+    ${tools}`;
   if (existing) {
     existing.innerHTML = html;
     existing.className = `agents-item ${status}`;
@@ -1569,6 +1585,20 @@ async function openConversation(id) {
     if (summary) {
       summary.textContent = "from earlier";
       summary.title = "This answer was produced earlier in the conversation.";
+    }
+    // Restore the real tools that ran, so a reloaded thread shows execution, not a blank.
+    const activity = await agentActivity(id);
+    const ranTools = activity.flatMap((entry) => entry.tools || []);
+    if (ranTools.length) {
+      const list = panel.querySelector('[data-role="list"]');
+      const item = document.createElement("li");
+      item.className = "agents-item done";
+      item.innerHTML = `
+        <span class="agents-dot done" aria-hidden="true"></span>
+        <span class="agents-node">Tools that ran</span>
+        <span class="agents-state">done</span>
+        ${toolChips(ranTools)}`;
+      list.appendChild(item);
     }
   }
 
