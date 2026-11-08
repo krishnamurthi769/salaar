@@ -15,20 +15,21 @@ from rest_framework.views import APIView
 from apps.conversations.serializers import ChatRequestSerializer
 from apps.conversations.services import ensure_conversation
 from apps.organisations.scoped import org_for
+from apps.pipeline.idempotency import idempotency_guard
 from apps.pipeline.pipeline import ChatPipeline
 from apps.pipeline.streaming import sse
-from apps.pipeline.idempotency import idempotency_guard, DistributedIdempotencyGuard
-
-import threading
-import time
 
 logger = logging.getLogger("salaar.chat")
 
+
 class IdempotencyGuard:
-    """Enterprise distributed idempotency coordinator (Phase 06.3.7.5)."""
+    """Thin wrapper kept for backwards compatibility (imported by the qualification
+    tests). The chat view now drives ``idempotency_guard`` directly so it can tell a
+    concurrent in-flight retry, a payload collision and a completed replay apart.
+    """
 
     @classmethod
-    def acquire(cls, key: str, payload: Any = None, ttl_seconds: float = 60.0) -> bool:
+    def acquire(cls, key: str, payload=None, ttl_seconds: float = 60.0) -> bool:
         decision = idempotency_guard.acquire(key, payload or key, ttl_seconds=int(ttl_seconds))
         return decision.allowed
 
@@ -37,7 +38,7 @@ class IdempotencyGuard:
         idempotency_guard.release(key)
 
     @classmethod
-    def complete(cls, key: str, execution_id: str, payload: Any = None) -> None:
+    def complete(cls, key: str, execution_id: str, payload=None) -> None:
         idempotency_guard.complete(key, execution_id, payload or key)
 
 
@@ -76,21 +77,6 @@ class ChatView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         message = payload.validated_data["message"]
-        idempotency_key = (
-            request.headers.get("Idempotency-Key")
-            or (request.data and request.data.get("idempotency_key"))
-            or None
-        )
-        if idempotency_key and not IdempotencyGuard.acquire(str(idempotency_key)):
-            return Response(
-                {
-                    "code": "duplicate_execution_in_flight",
-                    "message": "A request with this Idempotency-Key is already in flight. Concurrent execution rejected.",
-                    "retryable": True,
-                    "trace_id": getattr(request, "correlation_id", None),
-                },
-                status=status.HTTP_409_CONFLICT,
-            )
 
         # An explicit assignment: the user named the specialists they want.
         only_agents = payload.validated_data.get("agents") or None
@@ -105,6 +91,42 @@ class ChatView(APIView):
             )
 
         user = request.user
+        trace_id = getattr(request, "correlation_id", None)
+
+        # ---- Idempotency gate -------------------------------------------------
+        # Checked BEFORE any side effect (no conversation is created, nothing is
+        # charged) so a replayed or duplicated request is settled from the stored
+        # result. The payload is hashed so the same key with different parameters is
+        # a conflict, not a silent replay of the wrong answer.
+        idempotency_key = (
+            request.headers.get("Idempotency-Key")
+            or (request.data and request.data.get("idempotency_key"))
+            or None
+        )
+        idem_payload = {
+            "u": user.id, "m": message, "a": only_agents, "d": depth,
+            "l": language, "c": str(payload.validated_data.get("conversation_id") or ""),
+        }
+        if idempotency_key:
+            decision = idempotency_guard.acquire(str(idempotency_key), idem_payload)
+            if decision.status == "payload_mismatch":
+                return Response(
+                    {"code": "idempotency_key_conflict",
+                     "message": "This Idempotency-Key was already used for a different request.",
+                     "retryable": False, "trace_id": trace_id},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            if decision.status == "in_flight":
+                return Response(
+                    {"code": "duplicate_execution_in_flight",
+                     "message": "A request with this Idempotency-Key is already in flight.",
+                     "retryable": True, "trace_id": trace_id},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            if decision.status == "completed":
+                return self._replay(decision.execution_id, user)
+            # status == "acquired" → we own this execution; fall through.
+
         org = org_for(request)
         conversation = ensure_conversation(
             user=user,
@@ -145,13 +167,16 @@ class ChatView(APIView):
                 "title": conversation.title,
                 "execution_id": exec_id,
             })
+            finished = False
             try:
                 for event, data in pipeline.run(message, owner=user,
                                                 only_agents=only_agents, depth=depth, language=language,
                                                 conversation=conversation,
                                                 correlation_id=correlation_id,
-                                                attachments=attachments):
+                                                attachments=attachments,
+                                                idem_key=str(idempotency_key) if idempotency_key else None):
                     yield sse(event, data)
+                finished = True
             except Exception:  # noqa: BLE001 - never leak a stack trace into the stream
                 # The client gets a clean error; we get the traceback.
                 logger.exception("chat stream failed")
@@ -162,12 +187,55 @@ class ChatView(APIView):
                     "execution_id": exec_id,
                 })
             finally:
+                # Mark the key completed ONLY when the run finished cleanly, so a later
+                # retry replays the stored answer instead of re-executing. A failure or a
+                # client disconnect releases the key, leaving the request safely retryable.
                 if idempotency_key:
-                    IdempotencyGuard.release(str(idempotency_key))
+                    if finished:
+                        # Store the conversation id so a replay can reconstruct the answer.
+                        idempotency_guard.complete(str(idempotency_key), str(conversation.id), idem_payload)
+                    else:
+                        idempotency_guard.release(str(idempotency_key))
 
         response = StreamingHttpResponse(event_stream(), content_type="text/event-stream")
         response["Cache-Control"] = "no-cache"
         response["X-Accel-Buffering"] = "no"  # disable proxy buffering so tokens arrive live
         if correlation_id:
             response["X-Request-ID"] = correlation_id
+        return response
+
+    def _replay(self, conversation_id, user) -> StreamingHttpResponse:
+        """Replay a completed request's committed answer without re-executing or
+        re-charging. The owner is enforced, so one user cannot replay another's result.
+        """
+        from apps.conversations.models import Conversation, Message
+
+        conv = Conversation.objects.filter(id=conversation_id, user=user).first()
+
+        def stream() -> Iterator[str]:
+            if conv is None:
+                # The record exists but the conversation is gone; acknowledge without charging.
+                yield sse("done", {"status": "done", "replayed": True})
+                return
+            yield sse("conversation", {
+                "conversation_id": str(conv.id),
+                "title": conv.title,
+                "execution_id": str(conv.id),
+            })
+            last = (Message.objects.filter(conversation=conv, role="assistant")
+                    .order_by("-created_at", "-id").first())
+            if last and last.content:
+                yield sse("token", {
+                    "text": last.content,
+                    "provisional": False,
+                    "verified": True,
+                    "replayed": True,
+                    "execution_id": str(conv.id),
+                })
+            yield sse("done", {"status": "done", "replayed": True, "execution_id": str(conv.id)})
+
+        response = StreamingHttpResponse(stream(), content_type="text/event-stream")
+        response["Cache-Control"] = "no-cache"
+        response["X-Accel-Buffering"] = "no"
+        response["X-Idempotent-Replay"] = "true"
         return response

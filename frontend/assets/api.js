@@ -12,6 +12,12 @@ import {
 
 const cfg = () => window.SALAAR_CONFIG ?? { apiBase: "http://localhost:8000", demo: false };
 
+/** A unique idempotency key for one request. */
+export function newIdempotencyKey() {
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+  return `idem-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
 let accessToken = null;
 
 export function setToken(token) {
@@ -369,17 +375,22 @@ async function* parseSSE(body) {
  * render; this function never buffers the answer.
  */
 export async function chatStream({ message, conversationId = null, agents = null,
-                                   depth = null, language = null, attachmentIds = null, signal, onEvent }) {
+                                   depth = null, language = null, attachmentIds = null,
+                                   idempotencyKey = null, signal, onEvent }) {
   if (cfg().demo) {
     return demoChatStream({ message, conversationId, signal, onEvent });
   }
 
+  // A stable key makes a retry of the SAME submission safe: the server replays the
+  // first answer instead of running — and charging — a second time.
+  const idemKey = idempotencyKey || newIdempotencyKey();
   const response = await fetch(`${cfg().apiBase}/v1/chat`, {
     method: "POST",
-    headers: headers({ "Content-Type": "application/json" }),
+    headers: headers({ "Content-Type": "application/json", "Idempotency-Key": idemKey }),
     // `agents` is only sent when the user named one, so the planner stays in charge
     // otherwise.
     body: JSON.stringify({ message, conversation_id: conversationId,
+                           idempotency_key: idemKey,
                            ...(agents?.length ? { agents } : {}),
                            ...(depth ? { depth } : {}),
                            // Without this the choice of language never left the browser,

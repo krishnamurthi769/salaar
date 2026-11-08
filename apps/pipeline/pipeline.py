@@ -93,6 +93,7 @@ class ChatPipeline:
             language: str | None = None,
             skip_clarify: bool = False,
             attachments: list | None = None,
+            idem_key: str | None = None,
             server_buffer_financials: bool | None = None) -> Iterator[Event]:
         """Run one turn.
 
@@ -788,8 +789,11 @@ class ChatPipeline:
         usage["execution_id"] = exec_id
 
         if self.metering_enabled and owner is not None:
+            # The idempotency key ties this usage charge to one logical request, so a
+            # retry or crash-replay of the same request cannot charge the owner twice.
+            charge_key = f"usage:{idem_key}" if idem_key else ""
             usage["balance_after"] = self._meter(owner, tokens=usage["total"],
-                                                 run_id=agent_run_id)
+                                                 run_id=agent_run_id, idem_key=charge_key)
         metrics.record_tokens("input", usage["tokens_in"])
         metrics.record_tokens("output", usage["tokens_out"])
         metrics.record_tokens("agents", usage["tokens_agents"])
@@ -975,10 +979,10 @@ class ChatPipeline:
                        tokens_in=tokens_in, tokens_out=tokens_out)
 
     @staticmethod
-    def _meter(owner, *, tokens: int, run_id: str | None) -> int:
+    def _meter(owner, *, tokens: int, run_id: str | None, idem_key: str = "") -> int:
         from apps.agents.models import AgentRun
         from apps.billing.services import TokenService
 
         ref_run = AgentRun.objects.filter(id=run_id).first() if run_id else None
-        TokenService.charge(owner, tokens=tokens, ref_run=ref_run, note="chat")
+        TokenService.charge(owner, tokens=tokens, ref_run=ref_run, note="chat", idem_key=idem_key)
         return TokenService.balance(owner)

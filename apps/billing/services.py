@@ -13,7 +13,7 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Sum
 from django.utils import timezone
 
@@ -55,18 +55,41 @@ class TokenService:
 
     @staticmethod
     @transaction.atomic
-    def append(user, *, delta: int, reason: str, ref_run=None, note: str = "", organization=None) -> TokenLedger:
-        """Append one ledger row. Locks the user row so the balance cannot race."""
+    def append(user, *, delta: int, reason: str, ref_run=None, note: str = "",
+               organization=None, idem_key: str = "") -> TokenLedger:
+        """Append one ledger row. Locks the user row so the balance cannot race.
+
+        When `idem_key` is given, the charge is written at most once: a retry (or a
+        crash-and-replay) that supplies the same key returns the original row instead
+        of charging again. The row lock serialises same-user writes; the partial
+        unique constraint on (user, idem_key) is the durable cross-process backstop.
+        """
         get_user_model().objects.select_for_update().filter(pk=user.pk).first()
+        if idem_key:
+            existing = TokenLedger.objects.filter(user=user, idem_key=idem_key).first()
+            if existing is not None:
+                logger.info("ledger idempotent replay", extra={
+                    "event": "ledger_idem_hit", "idem_key": idem_key, "reason": reason})
+                return existing
         opening = TokenService.balance(user)
         if organization is None:
             from apps.organisations.models import default_organization_for
 
             organization = default_organization_for(user)
-        entry = TokenLedger.objects.create(
-            user=user, organization=organization, delta=delta, reason=reason,
-            balance_after=opening + delta, ref_run=ref_run, note=note[:200],
-        )
+        try:
+            with transaction.atomic():
+                entry = TokenLedger.objects.create(
+                    user=user, organization=organization, delta=delta, reason=reason,
+                    balance_after=opening + delta, ref_run=ref_run, note=note[:200],
+                    idem_key=idem_key,
+                )
+        except IntegrityError:
+            # A concurrent writer won the race on the same (user, idem_key): return theirs.
+            if idem_key:
+                existing = TokenLedger.objects.filter(user=user, idem_key=idem_key).first()
+                if existing is not None:
+                    return existing
+            raise
         logger.info("ledger", extra={"event": "ledger_append", "reason": reason,
                                      "delta": delta, "balance_after": entry.balance_after})
         return entry
@@ -81,12 +104,16 @@ class TokenService:
         return entry
 
     @classmethod
-    def charge(cls, user, *, tokens: int, ref_run=None, note: str = ""):
-        """Charge usage. A zero or negative charge is a no-op, never a credit."""
+    def charge(cls, user, *, tokens: int, ref_run=None, note: str = "", idem_key: str = ""):
+        """Charge usage. A zero or negative charge is a no-op, never a credit.
+
+        `idem_key` ties the charge to one logical operation so a retried or replayed
+        request cannot double-charge (see `append`).
+        """
         if tokens <= 0:
             return None
         return cls.append(user, delta=-tokens, reason=TokenLedger.Reason.USAGE,
-                          ref_run=ref_run, note=note)
+                          ref_run=ref_run, note=note, idem_key=idem_key)
 
     @classmethod
     def ensure_signup_grant(cls, user):

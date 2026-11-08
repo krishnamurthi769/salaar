@@ -9,7 +9,7 @@
 import {
   ApiError, agents as fetchAgents, chatStream, conversation, conversations,
   decideApproval, deleteConversation,
-  dismissFinding, exportConversation, exportPdf, getDocument, isSignedIn,
+  dismissFinding, exportConversation, exportPdf, getDocument, isSignedIn, newIdempotencyKey,
   renameConversation, routine as fetchRoutine,
   setRoutine, shareConversation, speak, themes as fetchThemes, uploadDocument,
   uploadAttachment, deleteAttachment,
@@ -1125,6 +1125,9 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
   let firstTokenSeen = false;
 
   state.controller = new AbortController();
+  // One stable key per submission, so a transport-level retry of this exact send is
+  // replayed by the server instead of charged twice.
+  const idemKey = newIdempotencyKey();
 
   try {
     await chatStream({
@@ -1133,6 +1136,7 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
       agents: assigned,
       depth,
       language: chosenLanguage() === "auto" ? null : chosenLanguage(),
+      idempotencyKey: idemKey,
       signal: state.controller.signal,
       onEvent: ({ event, data }) => {
         switch (event) {

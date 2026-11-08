@@ -105,11 +105,23 @@ class TokenLedger(TimeStampedModel):
     ref_run = models.ForeignKey("agents.AgentRun", null=True, blank=True,
                                 on_delete=models.SET_NULL, related_name="ledger_entries")
     note = models.CharField(max_length=200, blank=True)
+    #: Ties a usage charge to one logical operation. A second charge with the same key is
+    #: refused by the unique constraint below, so a retry or crash cannot double-charge.
+    idem_key = models.CharField(max_length=200, blank=True, default="")
 
     class Meta:
         db_table = "billing_token_ledger"
         ordering = ("-created_at",)
         indexes = [models.Index(fields=["user", "-created_at"])]
+        constraints = [
+            # At most one charge per (user, idempotency key). Partial so the empty default
+            # never collides. Works on PostgreSQL (primary) and SQLite (tests).
+            models.UniqueConstraint(
+                fields=["user", "idem_key"],
+                condition=Q(idem_key__gt=""),
+                name="unique_usage_charge_per_idem_key",
+            ),
+        ]
 
     def __str__(self) -> str:
         return f"{self.user_id} {self.delta:+d} ({self.reason})"
