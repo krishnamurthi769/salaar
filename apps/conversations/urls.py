@@ -6,6 +6,7 @@ from apps.conversations.sharing import (
     SharedConversationView,
 )
 from apps.conversations.views import (
+    ConversationAgentActivityView,
     ConversationAttachmentDetailView,
     ConversationAttachmentFileView,
     ConversationAttachmentUploadView,
@@ -16,6 +17,8 @@ from apps.conversations.views import (
 urlpatterns = [
     path("conversations", ConversationListView.as_view(), name="conversation-list"),
     path("conversations/<uuid:pk>", ConversationDetailView.as_view(), name="conversation-detail"),
+    path("conversations/<uuid:pk>/agent-activity", ConversationAgentActivityView.as_view(),
+         name="conversation-agent-activity"),
     path("attachments", ConversationAttachmentUploadView.as_view(), name="attachment-upload"),
     path("attachments/<uuid:pk>", ConversationAttachmentDetailView.as_view(), name="attachment-detail"),
     path("attachments/<uuid:pk>/file", ConversationAttachmentFileView.as_view(), name="attachment-file"),

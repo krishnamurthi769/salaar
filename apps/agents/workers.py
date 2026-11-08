@@ -470,6 +470,8 @@ def _run_tool_requests(requests, *, spec: WorkerSpec, policy, run_obj, owner, li
     decide. Every executed call is recorded by the policy, so the agent panel can show what
     truly ran rather than what was merely offered.
     """
+    import time
+
     from apps.agents.tools import ToolApprovalRequired, ToolError
 
     results: list[dict] = []
@@ -482,18 +484,56 @@ def _run_tool_requests(requests, *, spec: WorkerSpec, policy, run_obj, owner, li
             tool_args = {}
         if not tool_name or tool_name not in spec.tools:
             results.append({
-                "tool": tool_name, "status": "denied",
+                "tool": tool_name, "status": "denied", "ms": 0,
+                "label": _safe_tool_label(tool_name, tool_args),
                 "error": f"{spec.name} is not permitted to use '{tool_name}'.",
             })
             continue
+        label = _safe_tool_label(tool_name, tool_args)
+        started = time.monotonic()
         try:
             output = policy.run(tool_name, tool_args, run=run_obj, owner=owner)
-            results.append({"tool": tool_name, "args": tool_args, "status": "ok", "output": output})
+            ms = int((time.monotonic() - started) * 1000)
+            results.append({"tool": tool_name, "args": tool_args, "status": "ok",
+                            "output": output, "label": label, "ms": ms})
         except ToolApprovalRequired:
             raise
         except ToolError as exc:
-            results.append({"tool": tool_name, "args": tool_args, "status": "failed", "error": exc.code})
+            ms = int((time.monotonic() - started) * 1000)
+            results.append({"tool": tool_name, "args": tool_args, "status": "failed",
+                            "error": exc.code, "label": label, "ms": ms})
     return results
+
+
+def _safe_tool_label(tool_name, args) -> str:
+    """A short, human-readable description of a tool call for the agent panel. It uses the
+    tool's own `describe`, which is written to be shown to the user; it never exposes more
+    than that (no digests, no raw output)."""
+    if not tool_name:
+        return "unknown tool"
+    try:
+        from apps.agents.tools import get as get_tool
+
+        return get_tool(tool_name).action_text(args or {})
+    except Exception:  # noqa: BLE001 - a label is cosmetic; fall back to the name
+        return str(tool_name)
+
+
+def tool_events(worker_result: dict) -> list[dict]:
+    """The safe per-tool summary for the live agent panel: name, status, human label and
+    duration — never the raw arguments or the tool's output. Empty when the worker ran no
+    tool, so the panel shows only what truly executed."""
+    events: list[dict] = []
+    for item in (worker_result or {}).get("tool_outputs") or []:
+        if not isinstance(item, dict) or not item.get("tool"):
+            continue
+        events.append({
+            "tool": item.get("tool"),
+            "status": item.get("status", ""),
+            "label": item.get("label", ""),
+            "ms": int(item.get("ms", 0) or 0),
+        })
+    return events
 
 
 def _forced_finance_calculation(spec: WorkerSpec, state: dict, ctx, policy, run_obj, owner):
@@ -557,10 +597,16 @@ def _forced_finance_calculation(spec: WorkerSpec, state: dict, ctx, policy, run_
         value = _amount(inputs.get(optional))
         if value is not None:
             args[optional] = value
+    import time
+
+    label = _safe_tool_label("runway_calculator", args)
+    started = time.monotonic()
     try:
         output = policy.run("runway_calculator", args, run=run_obj, owner=owner)
     except Exception:  # noqa: BLE001 - a tool failure must not take the worker down
         logger.warning("forced calculation failed", extra={
             "event": "forced_calc_failed", "agent": spec.name})
         return [], tokens
-    return [{"tool": "runway_calculator", "args": args, "status": "forced", "output": output}], tokens
+    ms = int((time.monotonic() - started) * 1000)
+    return [{"tool": "runway_calculator", "args": args, "status": "forced",
+             "output": output, "label": label, "ms": ms}], tokens

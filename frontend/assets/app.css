@@ -203,6 +203,17 @@ body.app-body {
 .agents-state { font-family: var(--f-mono); font-size: 11px; color: var(--dim); }
 .agents-item.failed .agents-state { color: var(--pink); }
 
+/* The tools a step actually ran, shown only when they ran. */
+.agents-tools { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.agents-tools .tool {
+  font-family: var(--f-mono); font-size: 10.5px; color: var(--ink-2);
+  border: 1px solid var(--line-2); border-radius: 6px; padding: 2px 7px; background: var(--bg-2);
+}
+.agents-tools .tool.done, .agents-tools .tool.forced, .agents-tools .tool.ok {
+  border-color: var(--green); color: var(--ink);
+}
+.agents-tools .tool.failed, .agents-tools .tool.denied { border-color: var(--pink); color: var(--pink); }
+
 /* --------------------------------------------------------------- clarifies */
 
 .clarify { display: grid; gap: 14px; margin-top: 12px; }
