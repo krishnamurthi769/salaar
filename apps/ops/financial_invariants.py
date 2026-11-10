@@ -107,9 +107,12 @@ def parse_inr_amount(val_str: str, unit_str: str = "") -> float:
     # Handle range expressions like "1.7–2.1 lakh" or "1.7-2.1" by extracting upper bound
     range_match = re.search(r"(\d+(?:,\d+)*(?:\.\d+)?)\s*(?:k|lakh|lacs|lac|cr|crore)?\s*[–-]\s*(\d+(?:,\d+)*(?:\.\d+)?)", text)
     multiplier = 1.0
-    if "crore" in text or "cr" in text:
+    # DEF-010b: a unit counts only as a whole word (it may follow a digit: "1.5cr", "5lakh").
+    # A substring test multiplied "in-cr-ease", "des-cr-iption", "a-cr-oss" by a crore and
+    # "p-lac-e", "b-lac-k" by a lakh, turning "₹5,03,000 to increase orders" into ₹5 lakh crore.
+    if re.search(r"(?<![a-z])(?:crores?|cr)\b", text):
         multiplier = 10_000_000.0
-    elif "lakh" in text or "lacs" in text or "lac" in text or re.search(r"(?:[0-9.]+\s*[lL]\b|\b[lL]\b)", text):
+    elif re.search(r"(?<![a-z])(?:lakhs?|lacs?)\b", text) or re.search(r"(?:[0-9.]+\s*[lL]\b|\b[lL]\b)", text):
         multiplier = 100_000.0
     elif re.search(r"(?:\bk\b|\d\s*k\b|thousand)", text):
         multiplier = 1_000.0
