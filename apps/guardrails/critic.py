@@ -9,6 +9,7 @@ Evaluates generated answers and deliverables across:
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass, field
 from enum import Enum
 
@@ -151,15 +152,27 @@ class CriticAgent:
         # 4. Scoped Invariant Validation by Deliverable Type (Phase 06.3.8)
         # -------------------------------------------------------------
         delivs = deliverables or []
-        is_financial = False
-        if authoritative_plan is not None:
-            is_financial = True
-        elif any(d in ("cost_model", "funding_plan") for d in delivs):
-            is_financial = True
-        elif task_type in ("finance", "analysis", "cost_model", "funding_plan", "budget"):
-            is_financial = True
-        elif total_budget is not None and any(kw in (goal or "").lower() for kw in ("budget", "capex", "startup capital", "cost model", "unit economics", "runway", "break-even", "cash flow", "break even")):
-            is_financial = True
+
+        # DEF-009: `analysis` is the name of the graph node every request passes
+        # through — not a financial deliverable. Having it here made `is_financial`
+        # true for every turn, so the invariant scanner ran on conversational prose
+        # and blocked it. A question is not a budget submission.
+        FINANCIAL_TASK_TYPES = frozenset({
+            "finance", "cost_model", "funding_plan", "budget", "financial_model",
+        })
+
+        is_financial = (
+            authoritative_plan is not None
+            or any(d in ("cost_model", "funding_plan") for d in delivs)
+            or task_type in FINANCIAL_TASK_TYPES
+            or (
+                total_budget is not None
+                and any(kw in (goal or "").lower() for kw in (
+                    "budget", "capex", "startup capital", "cost model",
+                    "unit economics", "runway", "break-even", "cash flow",
+                    "break even"))
+            )
+        )
 
         fin_report: FinancialValidationReport | None = None
         if is_financial:
@@ -168,13 +181,34 @@ class CriticAgent:
                 total_budget=total_budget or (float(context.budget_inr) if context.budget_inr else None),
                 authoritative_plan=authoritative_plan,
             )
+
+            # A budget in the request is a parameter, not a plan. Only the deterministic
+            # engine (or an explicit structured allocation table with contradictions)
+            # produces line items that can be allocation-validated; conversational prose cannot.
+            has_table = bool(re.search(r"^\|.*\|.*\|", text, re.M))
+            has_plan = authoritative_plan is not None
+
             for v in fin_report.violations:
+                is_table_contradiction = (
+                    has_table
+                    and total_budget is not None
+                    and v.rule_id in (
+                        "BUDGET_OVERALLOCATION",
+                        "UNALLOCATED_BUDGET_GAP",
+                        "STATED_TOTAL_DISCREPANCY",
+                        "NEGATIVE_BUDGET_VALUE",
+                    )
+                )
+                severity = v.severity.value if (has_plan or is_table_contradiction) else "WARNING"
                 findings.append(CriticFinding(
                     dimension="financial",
-                    severity=v.severity.value,
+                    severity=severity,
                     issue=v.rule_id,
                     detail=v.description,
-                    suggested_correction="Reconcile working capital reserve with monthly burn or align revenue with stated daily ticket volume.",
+                    suggested_correction=(
+                        "Reconcile working capital reserve with monthly burn or align "
+                        "revenue with stated daily ticket volume."
+                    ),
                 ))
 
         # Determine verdict
