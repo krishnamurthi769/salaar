@@ -9,14 +9,14 @@
 import {
   ApiError, agentActivity, agents as fetchAgents, chatStream, conversation, conversations,
   decideApproval, deleteConversation,
-  dismissFinding, exportConversation, exportPdf, getDocument, isSignedIn, newIdempotencyKey,
+  dismissFinding, exportConversation, exportPdf, isSignedIn, newIdempotencyKey,
   renameConversation, routine as fetchRoutine,
-  setRoutine, shareConversation, speak, themes as fetchThemes, uploadDocument,
+  setRoutine, shareConversation, speak, themes as fetchThemes,
   uploadAttachment, deleteAttachment,
 } from "./api.js";
 import {
-  loadEngine, loadSources, renderAgentsRail, renderEngineStrip, resetAgents,
-  setAgentState,
+  agentKey, agentKind, loadEngine, loadSources, renderAgentDirectory, renderAgentsRail,
+  renderEngineStrip, resetAgents, setAgentState,
 } from "./engine.js";
 import { barChart, escapeHtml, formatDate, refreshMeter, requireSignIn, toast } from "./ui.js";
 import { renderMarkdown } from "./markdown.js";
@@ -104,13 +104,18 @@ export function parseAssignment(text, choices = null) {
 const state = {
   conversationId: null,
   customAgents: null,
+  roster: [],
+  selectedAgents: new Set(),   // worker keys the person has chosen, for a specialist team
   lastQuestion: null,
   lastAssigned: null,
   lastExecution: null,
   cachedConversations: [],
+  recentLoaded: false,     // the recent list loaded this session
+  recentComplete: false,   // ...and it is the whole list, not one page of it
   controller: null,
   streaming: false,
   pending: null,
+  attachments: [],   // files picked for the NEXT message: {localId,name,size,file,status,attachmentId,isImage,thumb,error}
 };
 
 const els = {};
@@ -186,6 +191,35 @@ function cache() {
   els.attach = document.getElementById("attach");
   els.file = document.getElementById("file-input");
   els.attachments = document.getElementById("attachments");
+
+  // The selected-team strip sits just above the composer. Created here so index.html needs
+  // no change; it stays empty (and hidden) until a specialist is picked.
+  if (els.form && !document.getElementById("selected-agents")) {
+    const strip = document.createElement("div");
+    strip.id = "selected-agents";
+    strip.className = "selected-agents";
+    strip.hidden = true;
+    strip.setAttribute("aria-label", "Selected agents");
+    els.form.parentNode.insertBefore(strip, els.form);
+  }
+  els.selectedAgents = document.getElementById("selected-agents");
+
+  // Pick / unpick a specialist from the directory.
+  els.rail?.addEventListener("click", (event) => {
+    const pick = event.target.closest(".agent-pick");
+    if (!pick) return;
+    const card = pick.closest(".agent-card");
+    if (!card || card.dataset.selectable !== "1") return;
+    toggleAgent(card.dataset.agent);
+  });
+
+  // Remove one, or clear the team, from the composer strip.
+  els.selectedAgents?.addEventListener("click", (event) => {
+    const remove = event.target.closest("[data-remove]");
+    const clear = event.target.closest("[data-clear]");
+    if (remove) { state.selectedAgents.delete(remove.dataset.remove); renderDirectory(); }
+    else if (clear) { state.selectedAgents.clear(); renderDirectory(); }
+  });
 }
 
 /* ------------------------------------------------------------------ render */
@@ -336,17 +370,28 @@ function textNode(article) {
   return node;
 }
 
-function addAgentPanel() {
+function addAgentPanel({ historical = false } = {}) {
   const panel = document.createElement("section");
   panel.className = "agents";
   panel.setAttribute("aria-label", "Agent activity");
+  panel.className = "agents worktimeline";
+  panel.setAttribute("aria-label", "How SALAAR worked on this");
   panel.innerHTML = `
     <div class="agents-head">
-      <span class="tag signal">agents</span>
+      <span class="tag signal">how this was done</span>
       <span class="agents-summary" data-role="summary">working…</span>
     </div>
-    <ol class="agents-list" data-role="list"></ol>`;
+    <p class="agents-reason" data-role="reason" hidden></p>
+    <ol class="wt-stages" data-role="stages"></ol>
+    <ol class="agents-list" data-role="list" hidden></ol>`;
   els.transcript.appendChild(panel);
+  // We genuinely have the request, so stage one is real and complete from the outset.
+  wtStage(panel, "received", { state: "completed", title: "SALAAR received your request" });
+  // A live run opens with the coordinator analysing; a restored (historical) panel never
+  // shows anything as running, so it can't be mistaken for a task happening now.
+  if (!historical) {
+    wtStage(panel, "analyzing", { state: "running", title: "Coordinator is analysing and planning" });
+  }
   return panel;
 }
 
@@ -424,6 +469,113 @@ function renderStep(panel, data) {
   panel.querySelector('[data-role="summary"]').textContent = failed
     ? `${failed} step${failed > 1 ? "s" : ""} failed`
     : "working…";
+}
+
+/* ---- The work-story timeline (Phase 2C) ------------------------------------
+   Tells the story of a run in the user's terms — who took responsibility, what each
+   specialist did, whether it was verified — mapped strictly to real backend events.
+   A stage is only shown once its event arrives; nothing here invents progress. */
+
+const WT_ORDER = ["received", "analyzing", "selected", "delegated", "specialists",
+                  "verification", "delivered"];
+
+const WT_STATE = {
+  planned:   { label: "planned", cls: "planned" },
+  running:   { label: "working", cls: "running" },
+  completed: { label: "done", cls: "completed" },
+  failed:    { label: "failed", cls: "failed" },
+  skipped:   { label: "skipped", cls: "skipped" },
+  awaiting:  { label: "awaiting approval", cls: "awaiting" },
+};
+
+/** Who each worker is and what they do, in a founder's words (not node ids). */
+const WORKER_STORY = {
+  retrieval: "Research Agent gathered market evidence",
+  analysis: "Finance Agent worked through the numbers",
+  strategy: "Strategy Agent sequenced the plan",
+  marketing: "Marketing Agent proposed experiments",
+  legal: "Legal & Compliance Agent checked the rules",
+  operations: "Operations Agent planned delivery",
+  product: "Product Agent shaped the roadmap",
+  critic: "Critic reviewed the work",
+};
+
+function wtGroup(agent) {
+  const kind = agent === "critic" ? "verify" : "specialist";
+  return kind;
+}
+
+/** Upsert one stage of the story. `state` is one of WT_STATE; detail is optional prose. */
+function wtStage(panel, key, { state = "planned", title, detail } = {}) {
+  const host = panel?.querySelector('[data-role="stages"]');
+  if (!host) return null;
+  const st = WT_STATE[state] ?? WT_STATE.planned;
+  let li = host.querySelector(`[data-stage="${CSS.escape(key)}"]`);
+  if (!li) {
+    li = document.createElement("li");
+    li.className = "wt-stage";
+    li.dataset.stage = key;
+    li.innerHTML = `
+      <span class="wt-dot" aria-hidden="true"></span>
+      <span class="wt-body">
+        <b class="wt-title"></b>
+        <span class="wt-detail" hidden></span>
+        <ol class="wt-subs" data-role="subs" hidden></ol>
+      </span>
+      <span class="wt-state" data-role="state"></span>`;
+    // Insert in canonical order so the story always reads top-to-bottom.
+    const pos = WT_ORDER.indexOf(key);
+    const after = [...host.children].find((c) => WT_ORDER.indexOf(c.dataset.stage) > pos);
+    host.insertBefore(li, after ?? null);
+  }
+  li.dataset.state = st.cls;
+  li.className = `wt-stage ${st.cls}`;
+  if (title !== undefined) li.querySelector(".wt-title").textContent = title;
+  const detailEl = li.querySelector(".wt-detail");
+  if (detail !== undefined) {
+    detailEl.textContent = detail;
+    detailEl.hidden = !detail;
+  }
+  li.querySelector('[data-role="state"]').textContent = st.label;
+  return li;
+}
+
+/** Upsert one specialist's row under the "specialists" stage — this is both "execution
+ *  started" (running) and "results received" (completed, with the tools that ran). */
+function wtSub(panel, node, { state = "running", tools } = {}) {
+  const stage = wtStage(panel, "specialists");
+  if (!stage) return;
+  const subs = stage.querySelector('[data-role="subs"]');
+  subs.hidden = false;
+  const st = WT_STATE[state] ?? WT_STATE.running;
+  let li = subs.querySelector(`[data-node="${CSS.escape(String(node))}"]`);
+  const prevTools = li?.querySelector(".agents-tools")?.outerHTML ?? "";
+  const toolHtml = (tools && toolChips(tools)) || prevTools;
+  const story = WORKER_STORY[node] ?? `${node} worked`;
+  if (!li) {
+    li = document.createElement("li");
+    li.dataset.node = node;
+    subs.appendChild(li);
+  }
+  li.className = `wt-sub ${st.cls}`;
+  li.innerHTML = `
+    <span class="wt-dot sm" aria-hidden="true"></span>
+    <span class="wt-sub-body"><span class="wt-sub-title">${escapeHtml(story)}</span>${toolHtml}</span>
+    <span class="wt-sub-state">${escapeHtml(st.label)}</span>`;
+}
+
+/** Flip any still-running stage/substep to a terminal state (skipped). */
+function wtFinalizeOpen(panel, state) {
+  panel?.querySelectorAll('.wt-stage.running, .wt-stage.awaiting').forEach((li) => {
+    const st = WT_STATE[state] ?? WT_STATE.skipped;
+    li.dataset.state = st.cls; li.className = `wt-stage ${st.cls}`;
+    li.querySelector('[data-role="state"]').textContent = st.label;
+  });
+  panel?.querySelectorAll('.wt-sub.running, .wt-sub.awaiting').forEach((li) => {
+    const st = WT_STATE[state] ?? WT_STATE.skipped;
+    li.className = `wt-sub ${st.cls}`;
+    const s = li.querySelector(".wt-sub-state"); if (s) s.textContent = st.label;
+  });
 }
 
 function renderCitations(article, citations) {
@@ -683,8 +835,19 @@ function renderRefinements(article, question, assigned) {
   row.setAttribute("aria-label", "Ask for a different depth");
   const title = (question || "Salaar").slice(0, 60);
 
+  let execLabel = escapeHtml(state.lastExecution?.model || "Sarvam-105B");
+  if (state.lastExecution?.vision_model) {
+    const vDesc = state.lastExecution.is_simulated
+      ? `Vision: ${state.lastExecution.vision_model} (simulated)`
+      : `Vision: ${state.lastExecution.vision_model}`;
+    execLabel = `${execLabel} [${escapeHtml(vDesc)}]`;
+  }
+  const costLabel = state.lastExecution?.is_simulated
+    ? "&#8377;0.0000"
+    : `&#8377;${state.lastExecution?.cost || "0.0000"}`;
+
   const execPill = state.lastExecution
-    ? `<span class="msg-execution-pill" title="Cost-Aware Model Execution">${escapeHtml(state.lastExecution.model)} &bull; ${state.lastExecution.task_category ? `${escapeHtml(state.lastExecution.task_category)} &bull; ` : ""}&#8377;${state.lastExecution.cost || "0.063"}</span>`
+    ? `<span class="msg-execution-pill ${state.lastExecution.is_simulated ? "simulated" : ""}" title="Model & Vision Execution Engine">${execLabel} &bull; ${state.lastExecution.task_category ? `${escapeHtml(state.lastExecution.task_category)} &bull; ` : ""}${costLabel}</span>`
     : "";
 
   row.innerHTML = [
@@ -917,9 +1080,73 @@ function setStatus(text) {
 
 let roster = [];
 
+/** The discovery + selection directory, built from the real roster. Rendered on load and
+ *  restored after a run; live step states update its cards in place. */
+function renderDirectory() {
+  if (!els.rail || !state.roster.length) return;
+  renderAgentDirectory(els.rail, state.roster, { selected: state.selectedAgents });
+  els.rail.dataset.mode = "directory";
+  renderSelectedChips();
+}
+
+function toggleAgent(key) {
+  if (!key) return;
+  if (state.selectedAgents.has(key)) state.selectedAgents.delete(key);
+  else state.selectedAgents.add(key);
+  renderDirectory();
+}
+
+/** The person's chosen team, shown in the composer. These are *selected*, not executed —
+ *  nothing here implies work has run. */
+function renderSelectedChips() {
+  if (!els.selectedAgents) return;
+  const keys = [...state.selectedAgents];
+  if (!keys.length) { els.selectedAgents.hidden = true; els.selectedAgents.innerHTML = ""; return; }
+  const labelFor = (k) => {
+    const a = (state.roster || []).find((x) => agentKey(x) === k);
+    return a ? (a.role || a.name) : k;
+  };
+  els.selectedAgents.hidden = false;
+  els.selectedAgents.innerHTML =
+    `<span class="sel-label">Your team</span>` +
+    keys.map((k) => `<button type="button" class="sel-chip" data-remove="${escapeHtml(k)}"
+         title="Remove from your team">${escapeHtml(labelFor(k))}<span class="sel-x" aria-hidden="true">×</span></button>`).join("") +
+    `<button type="button" class="sel-clear" data-clear>Clear</button>`;
+}
+
+/** Selected workers (visual picks) merged with any @mentions typed in the text. */
+function selectedWorkers(fromText = []) {
+  return [...new Set([...state.selectedAgents, ...fromText])];
+}
+
+/** Show WHY this team is working: the person's own pick, or the coordinator's stated
+ *  reason. Never manufactured — if the backend sends no reason and nothing was picked,
+ *  the line stays hidden. */
+function surfaceReason(panel, data) {
+  const el = panel?.querySelector('[data-role="reason"]');
+  if (!el) return;
+  let text = "";
+  if (state.selectedAgents.size) {
+    text = "You chose this team, so the coordinator ran exactly these specialists.";
+  } else if (data && typeof data.reason === "string" && data.reason.trim()) {
+    text = `Coordinator's reason: ${data.reason.trim()}`;
+  }
+  el.textContent = text;
+  el.hidden = !text;
+}
+
 function showRoster(agents, active) {
   roster = agents ?? roster;
-  if (els.rail && roster.length) renderAgentsRail(els.rail, roster, active ?? []);
+  if (!els.rail) return;
+  // When the discovery directory is up, keep it and only reflect who is active — the
+  // step events update each card's state in place, so the directory stays selectable.
+  if (els.rail.dataset.mode === "directory") {
+    const set = new Set(active ?? []);
+    els.rail.querySelectorAll(".agent-card").forEach(
+      (c) => c.classList.toggle("active", set.has(c.dataset.agent)));
+    return;
+  }
+  if (roster.length) renderAgentsRail(els.rail, roster, active ?? []);
 }
 
 /** A `step` event updates the rail as well as the transcript panel. */
@@ -936,88 +1163,146 @@ function markAgent(node, status) {
   }
 }
 
-/* ---------------------------------------------------------- chat attachments */
+/* ---------------------------------------------------------- chat attachments
 
-function renderAttachment(name, chunks, status) {
+   Files picked here are attached to the NEXT message, as a collection. They upload to
+   /v1/attachments (ConversationAttachment) — the per-conversation path that reads images
+   through vision and documents through the text extractor, and that the chat turn binds to
+   this conversation. This is deliberately NOT /v1/documents (the permanent Knowledge
+   Centre), which is text-only and 415s images. The ids ride along with the question as
+   `attachment_ids`; the backend resolves and scopes them to the owner.
+*/
+
+const ATTACH_MAX_FILES = 10;
+const ATTACH_MAX_BYTES = 25 * 1024 * 1024;   // mirrors the backend's 25 MB ceiling
+const ATTACH_ACCEPT = /\.(png|jpe?g|webp|pdf|docx|pptx|xlsx|csv|tsv|txt|md|markdown|json|xml|ya?ml|rtf|html?|log|py|js|ts|tsx|jsx|sql|css|sh)$/i;
+let attachSeq = 0;
+
+function humanSize(bytes) {
+  if (bytes == null) return "";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** The ids of files that finished uploading — the ones safe to send with a question. */
+function readyAttachmentIds() {
+  return state.attachments
+    .filter((a) => a.status === "ready" && a.attachmentId)
+    .map((a) => a.attachmentId);
+}
+
+/** One authoritative render of the composer's attachment row from state. */
+function renderAttachments() {
   if (!els.attachments) return;
-  const chip = document.createElement("div");
-  chip.className = `attachment ${status}`;
-  chip.innerHTML = `
-    <span class="attachment-mark" aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
-        <path d="M14 3v5h5M6 3h9l5 5v13H6z"/>
-      </svg>
-    </span>
-    <span class="attachment-name">${escapeHtml(name)}</span>
-    <span class="attachment-meta">${
-      status === "uploading" ? "reading…"
-        : status === "indexing" ? "indexing…"
-        : status === "error" ? "failed"
-        : `${chunks} chunk${chunks === 1 ? "" : "s"} indexed`}</span>`;
-  els.attachments.appendChild(chip);
-  return chip;
+  els.attachments.innerHTML = state.attachments.map((a) => {
+    const meta = a.status === "uploading" ? "reading…"
+      : a.status === "error" ? (a.error || "couldn't read")
+      : humanSize(a.size);
+    const face = a.thumb
+      ? `<img class="attachment-thumb" src="${a.thumb}" alt="">`
+      : `<span class="attachment-mark" aria-hidden="true">
+           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+             <path d="M14 3v5h5M6 3h9l5 5v13H6z"/></svg></span>`;
+    const retry = a.status === "error"
+      ? `<button type="button" class="attachment-retry" data-retry="${a.localId}">retry</button>`
+      : "";
+    return `<div class="attachment ${a.status}" data-id="${a.localId}">
+      ${face}
+      <span class="attachment-info">
+        <span class="attachment-name">${escapeHtml(a.name)}</span>
+        <span class="attachment-meta">${escapeHtml(meta)}</span>
+      </span>
+      ${retry}
+      <button type="button" class="attachment-remove" data-remove="${a.localId}"
+              aria-label="Remove ${escapeHtml(a.name)}">×</button>
+    </div>`;
+  }).join("");
 }
 
-async function attachFile(file) {
-  if (!file) return;
-  const chip = renderAttachment(file.name, 0, "uploading");
-  setStatus("Reading your document…");
+/** Validate and queue each picked file; uploads run concurrently (capped by the file limit). */
+function handleAttachments(files) {
+  const list = Array.from(files || []);
+  for (const file of list) {
+    if (state.attachments.length >= ATTACH_MAX_FILES) {
+      toast(`You can attach up to ${ATTACH_MAX_FILES} files per message.`, "error");
+      break;
+    }
+    if (file.size > ATTACH_MAX_BYTES) {
+      toast(`"${file.name}" is larger than 25 MB.`, "error");
+      continue;
+    }
+    if (!ATTACH_ACCEPT.test(file.name)) {
+      toast(`"${file.name}" is a file type I can't read yet.`, "error");
+      continue;
+    }
+    // A double-pick of the same file should not upload it twice.
+    if (state.attachments.some((a) => a.name === file.name && a.size === file.size)) {
+      continue;
+    }
+    const entry = {
+      localId: `att-${++attachSeq}`,
+      name: file.name,
+      size: file.size,
+      file,
+      status: "uploading",
+      attachmentId: null,
+      isImage: false,
+      thumb: "",
+      error: "",
+    };
+    state.attachments.push(entry);
+    uploadOne(entry);
+  }
+  renderAttachments();
+}
+
+/** Upload (or re-upload) one file to /v1/attachments, keeping its chip honest throughout. */
+async function uploadOne(entry) {
+  entry.status = "uploading";
+  entry.error = "";
+  renderAttachments();
   try {
-    let document_ = await uploadDocument({ file, title: file.name.replace(/\.[^.]+$/, "") });
-    chip?.remove();
-    const title = document_.title ?? file.name;
-    const chipNode = renderAttachment(title, document_.chunk_count ?? 0, "indexing");
-    setStatus("");
-
-    // Indexing runs behind a queue, so the upload returns before it is searchable.
-    // Say "indexing" and wait, rather than claiming it is ready when it is not — a
-    // document that is not yet indexed produces an answer that cites nothing.
-    if (document_.status && document_.status !== "indexed") {
-      document_ = await waitForIndexing(document_.id, chipNode, title);
-    }
-
-    if (document_.status === "indexed") {
-      chipNode?.remove();
-      renderAttachment(title, document_.chunk_count ?? 0, "ready");
-      toast("Indexed — ask your question and the answer will cite it.");
-    } else {
-      toast(document_.failure_reason || "That document could not be indexed.", "error");
-    }
+    const data = await uploadAttachment(entry.file);
+    entry.attachmentId = data.id;
+    entry.isImage = Boolean(data.is_image);
+    entry.thumb = data.thumbnail_data_uri || "";
+    if (data.file_size != null) entry.size = data.file_size;
+    entry.status = "ready";
   } catch (error) {
-    chip?.remove();
-    renderAttachment(file.name, 0, "error");
-    setStatus("");
-    toast(error.message ?? "That file could not be read.", "error");
-  }
-}
-
-/** Upload every picked file, one at a time so the status line and chips stay legible.
- *  The Attach button called this and it was never defined, so the button silently threw
- *  and nothing uploaded (D-55). */
-async function handleAttachments(files) {
-  for (const file of Array.from(files || [])) {
-    await attachFile(file);
-  }
-}
-
-/**
- * Poll until the background indexing finishes.
- *
- * Stops after about a minute: a document that has not indexed by then has a problem the
- * person needs to see, and a spinner that never resolves is worse than an error.
- */
-async function waitForIndexing(documentId, chipNode, title, { tries = 30, every = 2000 } = {}) {
-  for (let i = 0; i < tries; i += 1) {
-    await new Promise((resolve) => setTimeout(resolve, every));
-    try {
-      const document_ = await getDocument(documentId);
-      if (document_.status === "indexed" || document_.status === "failed") return document_;
-      if (chipNode) chipNode.querySelector(".attachment-meta").textContent = "indexing…";
-    } catch {
-      // a transient poll failure is not a failure of the upload
+    entry.status = "error";
+    if (error?.code === "unsupported_document" || error?.code === "invalid_image") {
+      entry.error = "unsupported format";
+    } else if (error?.code === "image_too_large" || error?.code === "file_too_large") {
+      entry.error = "too large";
+    } else {
+      entry.error = "upload failed";
     }
+    toast(error?.message ?? `"${entry.name}" could not be read.`, "error");
   }
-  return { status: "failed", title, failure_reason: "Indexing is taking longer than expected. Try again, or upload a smaller file." };
+  renderAttachments();
+}
+
+/** Remove a chip; delete the server-side attachment too if it had uploaded. */
+async function removeAttachment(localId) {
+  const entry = state.attachments.find((a) => a.localId === localId);
+  if (!entry) return;
+  state.attachments = state.attachments.filter((a) => a.localId !== localId);
+  renderAttachments();
+  if (entry.attachmentId) {
+    try { await deleteAttachment(entry.attachmentId); } catch { /* best effort cleanup */ }
+  }
+}
+
+/** Compact preview of the files that went out with a user message. */
+function renderUserAttachments(article, items) {
+  if (!items.length) return;
+  const row = document.createElement("div");
+  row.className = "msg-user-attachment-preview";
+  row.innerHTML = items.map((a) => a.thumb
+    ? `<img src="${a.thumb}" alt="${escapeHtml(a.name)}" title="${escapeHtml(a.name)}">`
+    : `<span class="attachment-name">${escapeHtml(a.name)}</span>`).join("");
+  bubble(article).appendChild(row);
 }
 
 /** The whole thread as one document — the working, not just the last paragraph. */
@@ -1131,6 +1416,15 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
   if (state.streaming || !text.trim()) return;
   if (!requireSignIn()) return;
 
+  // The files attached to THIS message. Only fully-uploaded ones go; a still-reading or
+  // failed file is left out with a note rather than silently dropped. Clear the composer
+  // row so the collection is not re-sent with the next question.
+  const sentAttachments = state.attachments.filter((a) => a.status === "ready" && a.attachmentId);
+  const attachmentIds = sentAttachments.map((a) => a.attachmentId);
+  const notReady = state.attachments.length - sentAttachments.length;
+  if (notReady > 0) toast(`${notReady} file(s) weren't ready and were not attached.`, "error");
+  if (state.attachments.length) { state.attachments = []; renderAttachments(); }
+
   state.pending = text;
   state.lastQuestion = text;
   state.streaming = true;
@@ -1139,9 +1433,12 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
   setStatus("Salaar is working…");
   showThinking("reading");
 
-  if (els.rail) resetAgents(els.rail);
+  // Reset the directory's live states back to idle for this run (keeps the selected team).
+  if (els.rail?.dataset.mode === "directory") renderDirectory();
+  else if (els.rail) resetAgents(els.rail);
   const userArticle = addMessage("user");
   textNode(userArticle).textContent = displayLabel || text;
+  renderUserAttachments(userArticle, sentAttachments);
   syncWatermark();
 
   const answer = addMessage("assistant");
@@ -1162,6 +1459,7 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
       agents: assigned,
       depth,
       language: chosenLanguage() === "auto" ? null : chosenLanguage(),
+      attachmentIds,
       idempotencyKey: idemKey,
       signal: state.controller.signal,
       onEvent: ({ event, data }) => {
@@ -1180,9 +1478,12 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
             state.lastExecution = {
               model: data.model || "Sarvam-105B",
               provider: data.provider || "sarvam",
+              vision_provider: data.vision_provider || "",
+              vision_model: data.vision_model || "",
+              is_simulated: Boolean(data.is_simulated),
               tier: data.tier || "strong",
               task_category: data.task_category || "",
-              cost: data.estimated_cost_inr ? Number(data.estimated_cost_inr).toFixed(4) : "0.063",
+              cost: data.is_simulated ? "0.0000" : (data.estimated_cost_inr ? Number(data.estimated_cost_inr).toFixed(4) : "0.0000"),
               tokens: data.estimated_tokens || 1024,
             };
             // After planning it searches, so say so rather than leaving "planning" up
@@ -1195,27 +1496,56 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
               agents.querySelector('[data-role="summary"]').textContent =
                 `plan · ${data.agents.join(", ")}`;
             }
+            surfaceReason(agents, data);
+            // Stages 2-3: the coordinator analysed and chose the specialists. The reason
+            // is the coordinator's own, surfaced above; it is never a specialist executing.
+            wtStage(agents, "analyzing", { state: "completed",
+              title: "Coordinator analysed and planned the work",
+              detail: data.task_category ? `Classified as ${String(data.task_category).toLowerCase().replace(/_/g, " ")}.` : "" });
+            if (data.agents?.length) {
+              const names = data.agents.map((w) => (WORKER_STORY[w] || w).split(" ").slice(0, 2).join(" ")).join(", ");
+              wtStage(agents, "selected", { state: "completed",
+                title: "Coordinator selected the specialists",
+                detail: `Chose: ${names}.` });
+            }
             break;
           case "step":
             agents = agents ?? addAgentPanel();
-            renderStep(agents, data);
             markAgent(data.node, data.status === "failed" ? "failed"
                                 : data.status === "done" ? "done" : "running");
-            // Say who is working, in words — the panel shows the trace, this shows now.
+            // Drive the work-story timeline from the real step. The coordinator's "plan"
+            // node and the "finalize"/"run" bookkeeping nodes are not specialists.
+            if (data.node === "critic") {
+              wtStage(agents, "verification", {
+                state: data.status === "failed" ? "failed" : data.status === "done" ? "completed" : "running",
+                title: "Critic reviewed the work" });
+            } else if (["retrieval", "analysis", "strategy", "marketing", "legal", "operations", "product"].includes(data.node)) {
+              wtStage(agents, "specialists", { state: "running", title: "Specialists did the work" });
+              wtSub(agents, data.node, {
+                state: data.status === "failed" ? "failed" : data.status === "done" ? "completed" : "running",
+                tools: data.tools });
+            }
             if (data.status !== "failed") {
               showThinking(data.node === "run" ? "finalize" : data.node);
             }
             break;
           case "run": {
-            // The orchestrator announces the run and who is on it. The browser used to
-            // drop this, so it never learned the run id and could not resume a run that
-            // was interrupted — /v1/runs/{id}/resume existed but nothing called it.
             if (data.run_id) {
               state.runId = data.run_id;
               try { sessionStorage.setItem("salaar.run", data.run_id); } catch { /* private mode */ }
             }
             if (Array.isArray(data.workers) && data.workers.length) {
               showRoster(data.workers, data.workers);
+              agents = agents ?? addAgentPanel();
+              // Stage 4: the coordinator delegated real tasks to named workers.
+              const names = data.workers.map((w) => (WORKER_STORY[w] || w).split(" ").slice(0, 2).join(" ")).join(", ");
+              wtStage(agents, "delegated", { state: "completed",
+                title: "Tasks delegated to the specialists", detail: `Assigned to: ${names}.` });
+              // Stages 5-6 begin: each worker is planned until its step reports in.
+              wtStage(agents, "specialists", { state: "running", title: "Specialists did the work" });
+              data.workers.forEach((w) => {
+                if (w !== "critic") wtSub(agents, w, { state: "planned" });
+              });
             }
             break;
           }
@@ -1265,11 +1595,24 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
                   </div>
                 </div>
               `;
+              // Stage 7 failed: the specialists ran, but the Critic blocked release. The
+              // story must show this was caught, not silently delivered.
+              if (agents) {
+                wtStage(agents, "specialists", { state: "completed", title: "Specialists did the work" });
+                wtStage(agents, "verification", { state: "failed", title: "Critic blocked the result",
+                  detail: hasFinancialViolation
+                    ? "Financial invariants were violated — nothing was released."
+                    : "Verification invariants were violated — nothing was released." });
+              }
             } else if (data && (data.passed === true || data.status === "PASS")) {
               answer.dataset.verificationStatus = "verified";
               answer.dataset.provisional = "false";
               setStatus("Verified");
               if (answerText.trim()) paintAnswer(answer, answerText, true);
+              if (agents) {
+                wtStage(agents, "specialists", { state: "completed", title: "Specialists did the work" });
+                wtStage(agents, "verification", { state: "completed", title: "Critic verified the work" });
+              }
             }
             break;
           }
@@ -1397,13 +1740,26 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
           case "approval_required":
             renderApprovalCard(answer, data);
             setStatus("Action approval required");
+            // A tool paused for human approval is NEVER shown as completed. The stage and
+            // the specialist waiting on it are marked "awaiting approval" until decided.
+            if (agents) {
+              wtStage(agents, "specialists", { state: "awaiting",
+                title: "Specialists did the work",
+                detail: data.tool ? `Waiting for you to approve: ${String(data.tool)}${data.reason ? ` — ${String(data.reason)}` : ""}` : "Waiting for your approval." });
+              if (data.node) wtSub(agents, data.node, { state: "awaiting" });
+            }
             break;
           case "usage":
             if (data.actual_cost_inr !== undefined) {
               state.lastExecution = state.lastExecution || {};
-              state.lastExecution.actual_cost_inr = Number(data.actual_cost_inr).toFixed(4);
-              state.lastExecution.cost = Number(data.actual_cost_inr).toFixed(4);
+              const isSim = Boolean(data.is_simulated || state.lastExecution.is_simulated);
+              const costVal = isSim ? "0.0000" : Number(data.actual_cost_inr).toFixed(4);
+              state.lastExecution.actual_cost_inr = costVal;
+              state.lastExecution.cost = costVal;
               if (data.model) state.lastExecution.model = data.model;
+              if (data.vision_provider) state.lastExecution.vision_provider = data.vision_provider;
+              if (data.vision_model) state.lastExecution.vision_model = data.vision_model;
+              if (data.is_simulated !== undefined) state.lastExecution.is_simulated = Boolean(data.is_simulated);
             }
             refreshMeter();
             break;
@@ -1420,6 +1776,15 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
               answerText = "";
               setStatus(data.status === "failed_verification" ? "Failed Verification" : "Failed");
               if (!answer.dataset.verificationStatus) answer.dataset.verificationStatus = "failed";
+              if (agents) {
+                // Stages with no evidence are left unresolved, not invented as progress.
+                wtFinalizeOpen(agents, "skipped");
+                wtStage(agents, "delivered", {
+                  state: "failed",
+                  title: data.status === "failed_verification" ? "Blocked before delivery" : "Could not complete",
+                  detail: data.status === "failed_verification"
+                    ? "The result failed verification and was not released." : "" });
+              }
               break;
             }
             if (answerText.trim()) paintAnswer(answer, answerText, true);
@@ -1434,6 +1799,14 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
                   ? "verified"
                   : `agents ${data.agent_status}`;
               }
+              // Stage 8: delivered. If specialists are still shown running (no separate
+              // verification event arrived), settle them — the run finished.
+              const spec = agents.querySelector('.wt-stage[data-stage="specialists"]');
+              if (spec && spec.dataset.state === "running") {
+                wtStage(agents, "specialists", { state: "completed", title: "Specialists did the work" });
+              }
+              wtStage(agents, "delivered", { state: "completed", title: "Answer delivered",
+                detail: data.agent_status === "done" ? "Verified and complete." : "" });
             }
             const DONE_LABEL = {
               done: "", clarify: "Waiting for your answer",
@@ -1554,6 +1927,13 @@ async function openConversation(id) {
     const article = addMessage(message.role === "user" ? "user" : "assistant");
     if (message.role === "user") {
       textNode(article).textContent = message.content ?? "";
+      // DEF-CC-008: the files sent with this turn, exactly as the live send showed them.
+      // A thumbnail is only trusted when it is an inline image data URI.
+      const SAFE_THUMB = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+      renderUserAttachments(article, (message.attachments ?? []).map((a) => ({
+        name: a.filename ?? "attachment",
+        thumb: a.is_image && SAFE_THUMB.test(a.thumbnail_data_uri ?? "") ? a.thumbnail_data_uri : null,
+      })));
     } else {
       const content = message.content ?? "";
       if (content.startsWith("[DELIVERABLE BLOCKED")) {
@@ -1593,26 +1973,34 @@ async function openConversation(id) {
   // otherwise the same conversation reads "verified" live and empty after a reload.
   const answered = messages.filter((m) => m.role === "assistant");
   if (answered.length) {
-    const panel = addAgentPanel();
+    // A restored thread shows the story that already happened — marked "from earlier" and
+    // with every stage settled, so it is never mistaken for a task running now.
+    const panel = addAgentPanel({ historical: true });
+    panel.dataset.historical = "true";
     const summary = panel.querySelector('[data-role="summary"]');
     if (summary) {
       summary.textContent = "from earlier";
       summary.title = "This answer was produced earlier in the conversation.";
     }
-    // Restore the real tools that ran, so a reloaded thread shows execution, not a blank.
+    // Restore the real tools that actually ran (owner-scoped, from the agent-activity
+    // endpoint) — truthful execution history, not a re-run.
     const activity = await agentActivity(id);
     const ranTools = activity.flatMap((entry) => entry.tools || []);
     if (ranTools.length) {
-      const list = panel.querySelector('[data-role="list"]');
-      const item = document.createElement("li");
-      item.className = "agents-item done";
-      item.innerHTML = `
-        <span class="agents-dot done" aria-hidden="true"></span>
-        <span class="agents-node">Tools that ran</span>
-        <span class="agents-state">done</span>
-        ${toolChips(ranTools)}`;
-      list.appendChild(item);
+      wtStage(panel, "specialists", { state: "completed", title: "Specialists did the work" });
+      const stage = panel.querySelector('.wt-stage[data-stage="specialists"] [data-role="subs"]');
+      if (stage) {
+        stage.hidden = false;
+        const li = document.createElement("li");
+        li.className = "wt-sub completed";
+        li.innerHTML = `
+          <span class="wt-dot sm" aria-hidden="true"></span>
+          <span class="wt-sub-body"><span class="wt-sub-title">Tools that ran</span>${toolChips(ranTools)}</span>
+          <span class="wt-sub-state">done</span>`;
+        stage.appendChild(li);
+      }
     }
+    wtStage(panel, "delivered", { state: "completed", title: "Answer delivered earlier" });
   }
 
   renderHistoryList(messages);
@@ -1793,8 +2181,16 @@ async function loadRecent() {
   try {
     const list = await conversations();
     state.cachedConversations = list || [];
+    // Restoration may only treat a missing id as "gone" when this list loaded AND is complete.
+    state.recentLoaded = true;
+    state.recentComplete = Boolean(list?.complete);
     renderRecentList(state.cachedConversations);
-  } catch { /* the list is a convenience, not a dependency */ }
+  } catch {
+    // The list is a convenience, not a dependency — but remember it did not load, so a
+    // network hiccup is never mistaken for "your conversation was deleted".
+    state.recentLoaded = false;
+    state.recentComplete = false;
+  }
 }
 
 /* ----------------------------------------------------------------- history */
@@ -1826,23 +2222,46 @@ export async function initChat() {
   const [engineReport] = await Promise.all([loadEngine(), loadSources()]);
   try {
     state.customAgents = await fetchAgents();
+    // The discovery directory is the real roster: names, roles, purpose, tools and which
+    // agents are executable specialists versus orchestration/verification roles.
+    state.roster = Array.isArray(state.customAgents) ? state.customAgents : [];
+    renderDirectory();
   } catch { /* the menu still works with the built-ins */ }
-  if (engineReport) {
+  if (engineReport && !(els.rail && els.rail.dataset.mode === "directory")) {
     showRoster(engineReport.agents ?? [], []);
-    if (els.strip) renderEngineStrip(els.strip, engineReport);
   }
+  if (engineReport && els.strip) renderEngineStrip(els.strip, engineReport);
 
   // Coming back from another tab: restore the conversation and the draft.
   await loadRecent();
   loadCheckIns();
   const previous = recallConversation();
   if (previous) {
-    try {
-      await openConversation(previous);
-    } catch (error) {
-      // Say why. A silent reset here once looked exactly like "my history vanished".
-      console.error("could not restore the conversation", previous, error);
+    // Restore the last conversation without ever losing a valid one. A stored id can be
+    // stale (deleted, or from another account/session), but the recent list is paginated and
+    // can fail to load, so its absence alone proves nothing.
+    //  * List loaded, is COMPLETE, and lacks the id → it is gone: forget it quietly, and skip
+    //    a request that would only 404.
+    //  * Otherwise ask the server: 404 → gone, forget quietly and start fresh; 401 → signed
+    //    out, keep the id for after sign-in; network/server failure → KEEP the id (the
+    //    conversation is fine, we just could not reach it) and say so calmly.
+    const listed = (state.cachedConversations || [])
+      .some((c) => String(c.id) === String(previous));
+    if (!listed && state.recentLoaded && state.recentComplete) {
       rememberConversation(null);
+    } else {
+      try {
+        await openConversation(previous);
+      } catch (error) {
+        if (error?.status === 404) {
+          rememberConversation(null);
+        } else if (error?.status === 401) {
+          // request() has already cleared the expired token; keep the id for after sign-in.
+        } else {
+          console.warn("could not reach SALAAR to restore the conversation; keeping it", error);
+          setStatus("Couldn't reach SALAAR to restore your last conversation — it's safe. Refresh to try again.");
+        }
+      }
     }
   }
   els.input.value = recallDraft();
@@ -1877,8 +2296,18 @@ export async function initChat() {
   els.attach?.addEventListener("click", () => els.file?.click());
   els.file?.addEventListener("change", (event) => {
     const files = Array.from(event.target.files || []);
-    event.target.value = "";
+    event.target.value = "";   // so re-picking the same file fires 'change' again
     handleAttachments(files);
+  });
+  // Remove / retry a single attachment from the composer row.
+  els.attachments?.addEventListener("click", (event) => {
+    const removeId = event.target.closest("[data-remove]")?.dataset.remove;
+    if (removeId) { removeAttachment(removeId); return; }
+    const retryId = event.target.closest("[data-retry]")?.dataset.retry;
+    if (retryId) {
+      const entry = state.attachments.find((a) => a.localId === retryId);
+      if (entry) uploadOne(entry);
+    }
   });
 
   // Chips and conversation search work from first load, not only after the first send.
@@ -1890,7 +2319,7 @@ export async function initChat() {
     dropZone?.addEventListener(kind, (event) => {
       event.preventDefault();
       dropZone.classList.toggle("dragging", kind === "dragover");
-      if (kind === "drop") attachFile(event.dataTransfer?.files?.[0]);
+      if (kind === "drop") handleAttachments(event.dataTransfer?.files);
     });
   });
 
@@ -1904,7 +2333,9 @@ export async function initChat() {
     let assignment = { text: value, agents: [] };
     try { assignment = parseAssignment(value, agentChoices()); }
     catch (error) { console.error("could not read the assignment", error); }
-    send(assignment.text || value, assignment.agents);
+    // Visually selected specialists are merged with any @mentions typed in the text, so
+    // both ways of assembling a team reach the planner override together.
+    send(assignment.text || value, selectedWorkers(assignment.agents));
   });
 
   els.input.addEventListener("keydown", (event) => {
@@ -2088,6 +2519,11 @@ export async function initChat() {
 
   els.stop.addEventListener("click", () => {
     state.controller?.abort();
+    const agents = document.querySelector(".agents.worktimeline");
+    if (agents) {
+      wtFinalizeOpen(agents, "skipped");
+      wtStage(agents, "delivered", { state: "failed", title: "Run stopped by user" });
+    }
   });
 
   document.querySelectorAll("[data-suggest]").forEach((button) => {
