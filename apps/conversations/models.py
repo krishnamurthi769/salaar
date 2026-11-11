@@ -135,6 +135,10 @@ class ConversationAttachment(TimeStampedModel):
 
     thumbnail_data_uri = models.TextField(blank=True)
     extracted_text = models.TextField(blank=True)
+    #: Format-aware extraction with structured provenance (page/slide/sheet/cell/section),
+    #: so a citation can point back to where in the file a claim came from. A list of
+    #: Segment dicts (see apps/knowledge/segments.py). Empty for images and legacy rows.
+    segments = models.JSONField(default=list, blank=True)
 
     class Meta:
         db_table = "conversations_attachment"

@@ -24,10 +24,25 @@ class Document(TimeStampedModel):
     class Status(models.TextChoices):
         PENDING = "pending", "Pending"
         PROCESSING = "processing", "Processing"
-        INDEXED = "indexed", "Indexed"
+        INDEXED = "indexed", "Indexed"          # == READY; the only retrievable state
         FAILED = "failed", "Failed"
         # Kept for history, excluded from retrieval.
         SUPERSEDED = "superseded", "Superseded"
+        # --- Unified Knowledge: granular lifecycle stages (all pre-INDEXED, not retrievable).
+        UPLOADED = "uploaded", "Uploaded"
+        VALIDATING = "validating", "Validating"
+        EXTRACTING = "extracting", "Extracting"
+        SEGMENTING = "segmenting", "Segmenting"
+        EMBEDDING = "embedding", "Embedding"
+        INDEXING = "indexing", "Indexing"
+        PARTIALLY_READY = "partially_ready", "Partially ready"
+        DELETION_PENDING = "deletion_pending", "Deletion pending"
+        DELETED = "deleted", "Deleted"
+
+    class IngestionMode(models.TextChoices):
+        CONVERSATION_ONLY = "conversation_only", "Use in this conversation"
+        KNOWLEDGE_BASE = "knowledge_base", "Save to Knowledge Base"
+        CONVERSATION_AND_KNOWLEDGE_BASE = "conversation_and_knowledge_base", "Use and save"
 
     class Sensitivity(models.TextChoices):
         PUBLIC = "public", "Public"
@@ -85,6 +100,22 @@ class Document(TimeStampedModel):
     failure_reason = models.CharField(max_length=300, blank=True, default="")
     superseded_by = models.ForeignKey("self", null=True, blank=True, on_delete=models.SET_NULL,
                                       related_name="supersedes")
+    # --- Unified Knowledge: how this document entered the Knowledge Base, and from where.
+    ingestion_mode = models.CharField(
+        max_length=40, choices=IngestionMode.choices, blank=True, default="",
+        help_text="Consent mode the user chose when this was persisted.")
+    #: Set when a persistent document was promoted from a Command Centre conversation
+    #: attachment; null for Document-Tab uploads and source-refresh documents.
+    source_attachment = models.ForeignKey(
+        "conversations.ConversationAttachment", on_delete=models.SET_NULL,
+        null=True, blank=True, related_name="knowledge_documents")
+    #: All conversation attachments that promoted or reference this persistent knowledge document.
+    source_attachments = models.ManyToManyField(
+        "conversations.ConversationAttachment",
+        blank=True,
+        related_name="persisted_knowledge_documents",
+        help_text="All conversation attachments that promoted or reference this knowledge document.",
+    )
 
     class Meta:
         db_table = "knowledge_document"
@@ -114,6 +145,10 @@ class Chunk(TimeStampedModel):
     access_scope = models.CharField(max_length=64, default="company_private")
     ttl = models.DateTimeField(null=True, blank=True, help_text="Expiry for cached retrieval.")
     embedding = VectorField(dimensions=settings.EMBEDDING_DIMENSIONS, null=True, blank=True)
+    #: Unified Knowledge: structured provenance mirroring a Phase 2/3 Segment
+    #: (page/slide/sheet/cell_range/row/section/method/confidence/label). Empty for legacy
+    #: chunks and plain-text ingestion; populated when a chunk is indexed from a segment.
+    provenance = models.JSONField(default=dict, blank=True)
 
     class Meta:
         db_table = "knowledge_chunk"
