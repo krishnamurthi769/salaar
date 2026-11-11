@@ -307,7 +307,9 @@ def validate_worker_result(payload: Any, *, spec: WorkerSpec) -> dict:
                     f"{spec.name} produced content I will not use. "
                     "The request may be asking for something unlawful."
                 )
-    result.setdefault("agent", spec.name)
+    # DEF-CC-007: the worker that ran is the agent of record. setdefault kept whatever name the
+    # model returned, so a worker copying an earlier worker's JSON recorded itself as that worker.
+    result["agent"] = spec.name
     result.setdefault("status", "completed")
     for key in ("findings", "evidence", "risks"):
         value = result.get(key)
