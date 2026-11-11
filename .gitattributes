@@ -1,0 +1,22 @@
+# Line endings. The repository stores text as LF; Windows tools may write CRLF, and git
+# converts it on commit. Normalised once in the commit that added this file, which is listed
+# in .git-blame-ignore-revs (run: git config blame.ignoreRevsFile .git-blame-ignore-revs).
+* text=auto eol=lf
+
+# Windows batch files run under cmd.exe: check them out with CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary assets: never convert.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.pdf binary
+*.xlsx binary
+*.docx binary
+*.pptx binary
+*.exe binary
+*.sqlite3 binary
