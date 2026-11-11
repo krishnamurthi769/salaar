@@ -340,8 +340,30 @@ def extract_runway_and_burn_metrics(text: str) -> dict[str, Any]:
     }
 
 
-def extract_budget_section(text: str) -> str:
-    """Isolate the text strictly within the startup budget/setup allocation section."""
+#: A heading line: markdown "#".."######", or a line that is ONLY bold text (optionally ending
+#: with a colon), e.g. "**Monthly Cash Flow**". A bullet such as "*   **Rent:** ₹45,000" or a
+#: label line such as "**Total:** ₹5,00,000" is not a heading.
+_MD_HEADING = re.compile(r"^#{1,6}\s+\S")
+_BOLD_HEADING = re.compile(r"^(?:\*\*|__)(?![*_\s]).*?(?:\*\*|__):?$")
+
+
+def _is_heading_line(stripped: str) -> bool:
+    return bool(_MD_HEADING.match(stripped) or _BOLD_HEADING.match(stripped))
+
+
+def _heading_text(stripped: str) -> str:
+    text = re.sub(r"^#{1,6}\s*", "", stripped)
+    text = re.sub(r"^(?:\*\*|__)|(?:\*\*|__):?$", "", text)
+    return text.strip()
+
+
+def find_budget_section(text: str) -> str | None:
+    """The startup budget/setup allocation section, or None when there is none.
+
+    DEF-010c: the section ends at the NEXT heading, whatever it says, and a missing section is
+    reported as missing - never replaced by the whole answer, which always over-counts because
+    it also holds revenue, burn, reserves and monthly totals.
+    """
     lines = text.split("\n")
     in_section = False
     section_lines: list[str] = []
@@ -359,25 +381,27 @@ def extract_budget_section(text: str) -> str:
     for line in lines:
         stripped = line.strip()
         if not in_section:
-            for p in start_patterns:
-                if re.search(p, stripped):
-                    in_section = True
-                    section_lines.append(line)
-                    break
+            # A heading is matched on its words, so "**Startup Budget**" and "## Startup Budget"
+            # start a section exactly as a plain "Startup budget" line does.
+            candidate = _heading_text(stripped) if _is_heading_line(stripped) else stripped
+            if any(re.search(p, candidate) for p in start_patterns):
+                in_section = True
+                section_lines.append(line)
         else:
-            # Check for section end
-            ended = False
-            for ep in end_patterns:
-                if re.search(ep, stripped):
-                    ended = True
-                    break
-            if ended:
+            if _is_heading_line(stripped) or any(re.search(ep, stripped) for ep in end_patterns):
                 break
             section_lines.append(line)
 
-    if section_lines:
-        return "\n".join(section_lines)
-    return text
+    return "\n".join(section_lines) if section_lines else None
+
+
+def extract_budget_section(text: str) -> str:
+    """Backward-compatible wrapper: the budget section, or the whole text when there is none.
+
+    Allocation parsing must use `find_budget_section` and treat None as "no budget found".
+    """
+    section = find_budget_section(text)
+    return section if section is not None else text
 
 
 def parse_budget_allocations(text: str, return_metadata: bool = False) -> tuple[Any, ...]:
@@ -395,7 +419,12 @@ def parse_budget_allocations(text: str, return_metadata: bool = False) -> tuple[
         "multiple_tables": False,
     }
 
-    scoped_text = extract_budget_section(text)
+    # DEF-010c: free-text lines ("Label: ₹N") are read as allocations ONLY inside a found budget
+    # section. Self-identifying structures (a ```table block, or a pipe table whose header names a
+    # budget/allocation) are still read anywhere, so a plan keeps failing closed on its own table.
+    budget_section = find_budget_section(text)
+    metadata["budget_section_found"] = budget_section is not None
+    scoped_text = budget_section if budget_section is not None else text
 
     # 1. Check for JSON visual table blocks (```table { ... } ```)
     raw_json_blocks = list(re.finditer(r"```table\s*(.*?)\s*```", text, re.DOTALL))
@@ -525,6 +554,12 @@ def parse_budget_allocations(text: str, return_metadata: bool = False) -> tuple[
                         metadata["multiple_tables"] = True
 
     if items:
+        return (items, stated_total, metadata) if return_metadata else (items, stated_total)
+
+    # DEF-010c: no budget section and no budget table means NO allocations. Reading "Label: ₹N"
+    # lines from the whole answer turned month, burn and reserve figures into line items and
+    # blocked a correct ₹5,00,000 budget as ₹9,11,000.
+    if budget_section is None:
         return (items, stated_total, metadata) if return_metadata else (items, stated_total)
 
     # 5. If no table items found, parse colon/bullet lists within scoped budget section
@@ -763,6 +798,18 @@ class FinancialInvariantValidator:
         # 1. Structural & Syntax Invariants (Malformed JSON, Truncated Markdown)
         # ------------------------------------------------------------------
         items, stated_total, metadata = parse_budget_allocations(text, return_metadata=True)
+
+        # DEF-010c: say "I could not find a budget" instead of inventing one. Advisory only:
+        # nothing was evaluated, so nothing is claimed to be wrong.
+        if not items and not metadata.get("budget_section_found"):
+            violations.append(InvariantViolation(
+                rule_id="NO_BUDGET_SECTION_FOUND",
+                severity=InvariantSeverity.WARNING,
+                description=("Could not locate a budget section in the response. "
+                             "Allocation invariants were not evaluated."),
+                claimed_value="No budget section",
+                calculated_value="Not evaluated",
+            ))
 
         if metadata.get("malformed_json"):
             violations.append(InvariantViolation(
