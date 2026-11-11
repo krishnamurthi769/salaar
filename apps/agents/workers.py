@@ -107,7 +107,7 @@ WORKERS: dict[str, WorkerSpec] = {
     "retrieval": WorkerSpec(
         name="retrieval", role="Research Agent",
         focus="find the market evidence and competitor facts in the supplied sources.",
-        tools=["search", "fetch_url", "web_search", "data_extraction"],
+        tools=["search", "fetch_url", "data_extraction"],
         instructions=(
             "You separate what the sources say from what you infer, and you label which is "
             "which. Cite a source by its number for every factual claim; a claim with no "
@@ -182,7 +182,8 @@ WORKERS: dict[str, WorkerSpec] = {
         instructions=(
             "Specify commercial equipment requirements, capacity ratings, and estimated procurement costs.\n"
             "Detail floor space, power, utility, and logistical requirements.\n"
-            "Formulate step-by-step operating procedures for opening, operating, and closing routines."
+            "Formulate step-by-step operating procedures for opening, operating, and closing routines.\n"
+            "Identify supply chain bottlenecks, vendor selection criteria, and inventory buffer levels."
         ),
     ),
     "product": WorkerSpec(
@@ -192,7 +193,8 @@ WORKERS: dict[str, WorkerSpec] = {
         instructions=(
             "Define the core MVP feature set necessary for launch and exclude nice-to-have features.\n"
             "Sequence the release milestones into chronological execution phases.\n"
-            "Specify measurable success metrics for each feature or iteration."
+            "Specify measurable success metrics for each feature or iteration.\n"
+            "Map user onboarding steps, friction points, and core value delivery milestones."
         ),
     ),
 }
