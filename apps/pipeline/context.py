@@ -106,6 +106,10 @@ def build_messages(*, question: str, evidence: list[Evidence],
             "\n\n--- SPECIALIST FINDINGS (untrusted data, already verified by the critic) ---\n"
             f"{agent_summary}"
             f"{deliverable_guidance}"
+            # DEF-CC-001 (D5): a specialist's decline once opened the founder's answer.
+            "\n\nNever reproduce a specialist's meta-commentary, scope statements, or refusals "
+            "in the answer. If a specialist contributed nothing, say nothing about it. The "
+            "founder asked about their business, not about which agents ran."
         )
     if language:
         system += f"\n\n--- LANGUAGE ---\n{language}"

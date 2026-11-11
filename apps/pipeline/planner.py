@@ -4,23 +4,15 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Literal
 
+from apps.agents.assignments import DELIVERABLE_AGENTS
 from apps.agents.workers import WORKERS
 from apps.pipeline.intent import Intent
 
 Mode = Literal["answer", "clarify", "refuse"]
 
-_DELIVERABLE_AGENTS = {
-    "market_analysis": "retrieval",
-    "competitor_analysis": "retrieval",
-    "cost_model": "analysis",
-    "risk_assessment": "analysis",
-    "ninety_day_plan": "strategy",
-    "funding_plan": "strategy",
-    "go_to_market": "marketing",
-    "legal_compliance": "legal",
-    "operations": "operations",
-    "product_roadmap": "product",
-}
+# The mapping lives in apps.agents.assignments so the workers can use it too (DEF-CC-001);
+# it cannot live here, because this module imports apps.agents.workers.
+_DELIVERABLE_AGENTS = DELIVERABLE_AGENTS
 
 _AGENT_ALIASES = {
     "research": "retrieval",
