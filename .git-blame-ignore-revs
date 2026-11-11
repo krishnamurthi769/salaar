@@ -1,0 +1,5 @@
+# Commits that only reformat. To make git blame skip them, run once per clone:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# chore(repo): normalise line endings to LF; add .gitattributes (22 files, line endings only)
+1f4dd4aea22077a44ec9926a771e8eabb98c991f
