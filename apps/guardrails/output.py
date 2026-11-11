@@ -172,6 +172,27 @@ def _split(answer: str) -> list[str]:
     return [s.strip() for s in _SENTENCE.split(answer or "") if s.strip()]
 
 
+#: DEF-CC-022 Rule 2: a tagged claim loses its exemption when a retrieved source is on its topic.
+#: Measured on the dev knowledge base (spec §7.2/§8.2): directional, not statistically established,
+#: so verify() logs counters (D5) for the confirmed review rule. Topic overlap ignores numbers, because
+#: a contradicted figure must not lower the score meant to show the source is about the same thing.
+TOPIC_OVERLAP = 0.60
+#: Below this many non-numeric content words a tagged claim is not topic-tested (recorded limit, §8.1).
+TAG_TERM_FLOOR = 5
+_TIER_TAG = re.compile(r"\[(ASSUMPTION|UNKNOWN|CALCULATED(?::\s*assumption)?)\]", re.IGNORECASE)
+
+
+def _topic_terms(text: str) -> set[str]:
+    return {term for term in _content_terms(text) if not term.isdigit()}
+
+
+def _on_topic(sentence: str, sources: list[str], threshold: float) -> bool:
+    terms = _topic_terms(sentence)
+    if not terms:
+        return False
+    return any(len(terms & _topic_terms(source)) / len(terms) >= threshold for source in sources)
+
+
 def verify(
     answer: str,
     *,
@@ -179,23 +200,71 @@ def verify(
     min_overlap: float = 0.34,
     faithfulness_target: float = 0.6,
     scope_classifier: ScopeClassifier | None = None,
+    given_figures: frozenset = frozenset(),
+    plan_figures: frozenset = frozenset(),
+    topic_overlap: float = TOPIC_OVERLAP,
+    emit_counters: bool = True,
 ) -> OutputVerdict:
-    """Check an answer against the evidence it was given."""
+    """Check an answer against the evidence it was given.
+
+    DEF-CC-022: four kinds of sentence used to skip checking entirely: an opening phrase from the
+    advice list, a markdown heading, a tier tag, and a table row. Each still skips when it carries
+    no figure. When it carries a figure, it is checked like any claim, except that:
+      * a figure the founder gave (`given_figures`) or the authoritative plan holds (`plan_figures`)
+        is a restated input, not a new claim (Allowances A and C);
+      * structural numbers (Slide 1, Day 31-60, 90-day) are not figures (Allowance B);
+      * a tagged claim keeps its exemption unless a retrieved source is on its topic (Rule 2).
+    These allowances apply only to those four exempt paths; a sentence checked before is checked
+    exactly as before, so nothing that blocked before can pass now.
+    """
+    from apps.guardrails.figures import figures
+
     leaks = [finding.kind for finding in redact(answer or "").findings]
     sources = [
         f"{getattr(item, 'title', '')} {getattr(item, 'text', '')}".strip() for item in evidence
     ]
+    given = frozenset(given_figures or ())
+    allowed = given | frozenset(plan_figures or ())
+    counters = {
+        "tagged_seen": 0, "tag_exemption_removed": 0, "tag_exemption_removed_unsupported": 0,
+        "tag_exemption_kept_offtopic": 0, "tag_exemption_kept_floor": 0,
+        "table_rows_checked": 0, "table_rows_unsupported": 0,
+        "allowance_given_hits": 0, "allowance_plan_hits": 0,
+    }
+    assumptions_kept = 0
 
     sentences: list[SentenceCheck] = []
     unsupported: list[str] = []
     for sentence in _split(answer):
-        if _NOT_A_CLAIM.search(sentence) or not _CHECKABLE.search(sentence):
-            continue
-        # Skip sentences containing explicit evidence tier assumption/calculation markers or table pipes
-        if re.search(r"\[(ASSUMPTION|UNKNOWN|CALCULATED(?::\s*assumption)?)\]", sentence, re.IGNORECASE):
-            continue
-        if sentence.startswith("|") and sentence.endswith("|"):
-            continue
+        tagged = bool(_TIER_TAG.search(sentence))
+        is_row = sentence.startswith("|") and sentence.endswith("|")
+        phrase_exempt = bool(_NOT_A_CLAIM.search(sentence)) or not _CHECKABLE.search(sentence)
+        path = None
+        if tagged or is_row or phrase_exempt:
+            if tagged:
+                counters["tagged_seen"] += 1
+            plain = _CITATION.sub(" ", _TIER_TAG.sub(" ", sentence))
+            figs = figures(plain)
+            if not figs:
+                continue                      # no figure: the exemption stands, as before
+            if figs <= allowed:               # restated founder or plan figures (Allowances A, C)
+                counters["allowance_given_hits" if figs <= given else "allowance_plan_hits"] += 1
+                continue
+            if tagged:
+                if len(_topic_terms(plain)) < TAG_TERM_FLOOR:
+                    counters["tag_exemption_kept_floor"] += 1
+                    assumptions_kept += 1
+                    continue
+                if not _on_topic(plain, sources, topic_overlap):
+                    counters["tag_exemption_kept_offtopic"] += 1
+                    assumptions_kept += 1
+                    continue
+                counters["tag_exemption_removed"] += 1
+                path = "tag"
+            elif is_row:
+                counters["table_rows_checked"] += 1
+                path = "row"
+            # otherwise Rule 1: an advice opening or heading carrying a figure is a claim.
         # "[1]" is a reference, not a number the sentence is asserting.
         body = _CITATION.sub(" ", sentence)
         overlaps = [_overlap(body, source) for source in sources]
@@ -218,6 +287,10 @@ def verify(
         ))
         if not supported:
             unsupported.append(sentence)
+            if path == "tag":
+                counters["tag_exemption_removed_unsupported"] += 1
+            elif path == "row":
+                counters["table_rows_unsupported"] += 1
 
     checked = len(sentences)
     faithfulness = (
@@ -251,6 +324,13 @@ def verify(
         status = "PASS_WITH_DISCLOSURES"
     else:
         status = "PASS"
+    if assumptions_kept:
+        # A labelled assumption no retrieved evidence covers is honest, but it is not verified:
+        # it is disclosed, never released as a clean PASS (DEF-CC-022 spec, cases 5 and 12).
+        notes.append(f"The answer states {assumptions_kept} labelled assumption(s) that no retrieved "
+                     "evidence covers.")
+        if status == "PASS":
+            status = "PASS_WITH_DISCLOSURES"
 
     passed = (status != "BLOCK")
     verdict = OutputVerdict(
@@ -266,9 +346,13 @@ def verify(
         notes=notes,
         sentences=sentences,
     )
-    logger.info("output check", extra={
+    record = {
         "event": "output_verification", "passed": passed, "status": status,
         "faithfulness": round(faithfulness, 3), "checked": checked,
         "unsupported": len(unsupported), "leaks": len(leaks),
-    })
+    }
+    if emit_counters:
+        # D5 observability for the threshold review rule. Logged only: never part of the verdict.
+        record.update(counters, topic_overlap=topic_overlap)
+    logger.info("output check", extra=record)
     return verdict

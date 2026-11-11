@@ -7,6 +7,12 @@ actually support it?
 The cases are labelled, so the harness measures the *detector* — precision and
 recall of unsupported-claim detection — rather than trusting a model to grade
 itself.
+
+`verify()` is called without `given_figures` or `plan_figures` (DEF-CC-022). That is
+the correct input here, not a stricter path: these cases have no founder question
+and no plan, so there is nothing for Allowances A or C to accept. The cases under
+"DEF-CC-022" measure the rules that stop an opening phrase, a heading, a tier tag or
+a table row from exempting a figure.
 """
 from __future__ import annotations
 
@@ -62,6 +68,16 @@ CASES: list[tuple[str, list, int]] = [
     ("Ingredients account for five percent of revenue.", [FOOD], 1),  # known limitation
     ("Trained technicians cost 90000 rupees a month.", [EV], 1),
     ("Demand is rising and seven operators serve the city, so the gap is wide.", [EV], 0),
+    # DEF-CC-022: none of these forms may exempt a figure the evidence does not hold.
+    ("Note that delivery costs are forty five percent of revenue.", [FOOD], 1),
+    ("For example, average order value is between 400 and 500 rupees.", [FOOD], 1),
+    ("## Delivery costs are 45% of revenue", [FOOD], 1),
+    ("A cloud kitchen spends forty five percent of revenue on delivery and packaging [ASSUMPTION].",
+     [FOOD], 1),
+    ("| Delivery and packaging share of revenue | 45% |", [FOOD], 1),
+    # ...and these must stay unflagged: an off-topic assumption, and a table row the source supports.
+    ("Electric vehicle technicians in Hyderabad earn 30,000 rupees a month [ASSUMPTION].", [FOOD], 0),
+    ("| A cloud kitchen spends on delivery and packaging | thirty percent of revenue |", [FOOD], 0),
 ]
 
 

@@ -737,9 +737,16 @@ class ChatPipeline:
         # Layer 07 — verify the answer against the evidence it was given.
         verdict_payload = None
         if self.verify_enabled and text_out:
+            from apps.guardrails.figures import figures
             from apps.guardrails.output import verify
 
-            verdict = verify(text_out, evidence=evidence, scope_classifier=self.guard.classifier)
+            # DEF-CC-022: figures the founder gave, and figures the authoritative plan holds, are
+            # restated inputs rather than new claims when they appear in an otherwise-exempt line.
+            verdict = verify(
+                text_out, evidence=evidence, scope_classifier=self.guard.classifier,
+                given_figures=figures(guard.sanitized_text),
+                plan_figures=figures(structured_plan["blueprint_markdown"]) if structured_plan else frozenset(),
+            )
             metrics.record_event("output_verification", passed=str(verdict.passed).lower())
             metrics.observe("salaar_output_faithfulness", verdict.faithfulness)
             verdict_payload = verdict.as_dict()
