@@ -296,6 +296,10 @@ EMBEDDING_DIMENSIONS = env.int("EMBEDDING_DIMENSIONS", default=1536)
 EMBEDDING_BATCH_SIZE = env.int("EMBEDDING_BATCH_SIZE", default=64)
 
 KNOWLEDGE_CHUNK_MAX_CHARS = env.int("KNOWLEDGE_CHUNK_MAX_CHARS", default=900)
+#: DEF-CC-024 (SIGN-06, SIGN-07): verify() checks an answer against every segment of attached documents up to
+#: these sizes. Past them a document is checked against its retrieved segments, and the answer says so.
+VERIFY_FULLTEXT_DOC_MAX_CHARS = env.int("VERIFY_FULLTEXT_DOC_MAX_CHARS", default=1_000_000)
+VERIFY_FULLTEXT_TOTAL_MAX_CHARS = env.int("VERIFY_FULLTEXT_TOTAL_MAX_CHARS", default=2_000_000)
 KNOWLEDGE_CHUNK_OVERLAP_CHARS = env.int("KNOWLEDGE_CHUNK_OVERLAP_CHARS", default=150)
 KNOWLEDGE_TOP_K = env.int("KNOWLEDGE_TOP_K", default=8)
 KNOWLEDGE_CANDIDATES = env.int("KNOWLEDGE_CANDIDATES", default=40)

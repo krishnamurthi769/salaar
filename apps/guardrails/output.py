@@ -168,6 +168,21 @@ def _supports(sentence: str, source: str, min_overlap: float) -> bool:
     return _overlap(sentence, source) >= min_overlap
 
 
+def _overlap_pre(claim_terms: set[str], source_terms: set[str]) -> float:
+    """_overlap() on already-tokenised text (DEF-CC-024: each source is tokenised once per call)."""
+    if not claim_terms:
+        return 0.0
+    return len(claim_terms & source_terms) / len(claim_terms)
+
+
+def _supports_pre(claim_terms: set[str], claim_numbers: set[int], source_terms: set[str],
+                  source_numbers: set[int], min_overlap: float) -> bool:
+    """_supports() on already-tokenised text: the same two conditions, in the same order."""
+    if claim_numbers - source_numbers:
+        return False
+    return _overlap_pre(claim_terms, source_terms) >= min_overlap
+
+
 def _split(answer: str) -> list[str]:
     return [s.strip() for s in _SENTENCE.split(answer or "") if s.strip()]
 
@@ -204,6 +219,8 @@ def verify(
     plan_figures: frozenset = frozenset(),
     topic_overlap: float = TOPIC_OVERLAP,
     emit_counters: bool = True,
+    support_evidence: list = (),
+    support_limited: list = (),
 ) -> OutputVerdict:
     """Check an answer against the evidence it was given.
 
@@ -216,6 +233,13 @@ def verify(
       * a tagged claim keeps its exemption unless a retrieved source is on its topic (Rule 2).
     These allowances apply only to those four exempt paths; a sentence checked before is checked
     exactly as before, so nothing that blocked before can pass now.
+
+    DEF-CC-024: `support_evidence` is every segment of the attached documents whose retrieved segments
+    the answer was composed from, each a separate source. It counts only for "is this sentence
+    supported?" (and the best overlap reported). Citations, Rule 2's on-topic test and the no-sources
+    rule still read `evidence`. `support_limited` holds one disclosure sentence per document too large
+    to check in full: each is added to the notes and turns a clean PASS into PASS_WITH_DISCLOSURES.
+    It never lifts a BLOCK.
     """
     from apps.guardrails.figures import figures
 
@@ -223,6 +247,15 @@ def verify(
     sources = [
         f"{getattr(item, 'title', '')} {getattr(item, 'text', '')}".strip() for item in evidence
     ]
+    # DEF-CC-024: support-only sources (see the docstring), and the disclosures for documents not checked in full.
+    support_sources = [
+        f"{getattr(item, 'title', '')} {getattr(item, 'text', '')}".strip() for item in (support_evidence or ())
+    ]
+    limited = [str(note) for note in (support_limited or ()) if note]
+    # Tokenise each source once per call, not once per sentence: a long source made verify() take seconds.
+    # Local to this call, so no document text outlives the request. Same rule as _supports() and _overlap().
+    tokenised = [(_content_terms(source), _numbers(source)) for source in sources]
+    every_source = tokenised + [(_content_terms(source), _numbers(source)) for source in support_sources]
     given = frozenset(given_figures or ())
     allowed = given | frozenset(plan_figures or ())
     counters = {
@@ -267,10 +300,12 @@ def verify(
             # otherwise Rule 1: an advice opening or heading carrying a figure is a claim.
         # "[1]" is a reference, not a number the sentence is asserting.
         body = _CITATION.sub(" ", sentence)
-        overlaps = [_overlap(body, source) for source in sources]
+        body_terms, body_numbers = _content_terms(body), _numbers(body)
+        overlaps = [_overlap_pre(body_terms, terms) for terms, _ in every_source]
         best = max(overlaps) if overlaps else 0.0
-        supported = bool(sources) and any(
-            _supports(body, source, min_overlap) for source in sources
+        supported = bool(every_source) and any(
+            _supports_pre(body_terms, body_numbers, terms, numbers, min_overlap)
+            for terms, numbers in every_source
         )
 
         cited = [int(n) - 1 for n in _CITATION.findall(sentence)]
@@ -278,7 +313,7 @@ def verify(
         if cited and sources:
             citation_supported = any(
                 0 <= index < len(sources)
-                and _supports(body, sources[index], min_overlap)
+                and _supports_pre(body_terms, body_numbers, *tokenised[index], min_overlap)
                 for index in cited
             )
         sentences.append(SentenceCheck(
@@ -332,6 +367,13 @@ def verify(
         if status == "PASS":
             status = "PASS_WITH_DISCLOSURES"
 
+    if limited:
+        # DEF-CC-024 (SIGN-06): a document too large to check in full is said, and a clean PASS is marked.
+        # BLOCK stays BLOCK: this never lifts the gate.
+        notes.extend(limited)
+        if status == "PASS":
+            status = "PASS_WITH_DISCLOSURES"
+
     passed = (status != "BLOCK")
     verdict = OutputVerdict(
         passed=passed,
@@ -354,5 +396,9 @@ def verify(
     if emit_counters:
         # D5 observability for the threshold review rule. Logged only: never part of the verdict.
         record.update(counters, topic_overlap=topic_overlap)
+    if support_sources or limited:
+        record.update(fulltext_docs=len(support_sources),
+                      fulltext_chars=sum(len(source) for source in support_sources),
+                      fulltext_limited=len(limited))
     logger.info("output check", extra=record)
     return verdict

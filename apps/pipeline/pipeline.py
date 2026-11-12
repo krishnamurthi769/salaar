@@ -747,10 +747,18 @@ class ChatPipeline:
 
             # DEF-CC-022: figures the founder gave, and figures the authoritative plan holds, are
             # restated inputs rather than new claims when they appear in an otherwise-exempt line.
+            # DEF-CC-024 (SIGN-06, SIGN-07): check against every segment of the attached documents, each a
+            # separate source; the prompt kept the retrieved segments. A document too large to check in full
+            # is said, never silently narrowed.
+            from apps.knowledge.verification_sources import build_support_evidence
+            support = build_support_evidence(doc_attachments, retrieved=att_evidence, kept=evidence)
+            for message in support.limited:
+                yield ("warning", {"code": "verification_limited", "message": message})
             verdict = verify(
                 text_out, evidence=evidence, scope_classifier=self.guard.classifier,
                 given_figures=figures(guard.sanitized_text),
                 plan_figures=figures(structured_plan["blueprint_markdown"]) if structured_plan else frozenset(),
+                support_evidence=support.evidence, support_limited=support.limited,
             )
             metrics.record_event("output_verification", passed=str(verdict.passed).lower())
             metrics.observe("salaar_output_faithfulness", verdict.faithfulness)
