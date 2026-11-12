@@ -329,7 +329,17 @@ export async function exportPdf({ markdown, title, language, theme }) {
 export async function conversations() {
   if (cfg().demo) return demoConversationList();
   const data = await request("/v1/conversations");
-  return data.results ?? data;
+  const list = data.results ?? data;
+  // Whether this is the whole list rather than one page of it (the API paginates). It lets
+  // a caller tell "definitely not here" from "maybe on a later page". Non-enumerable, so the
+  // array behaves exactly as before for every existing caller.
+  if (Array.isArray(list)) {
+    Object.defineProperty(list, "complete", {
+      value: Array.isArray(data) ? true : !data.next,
+      enumerable: false,
+    });
+  }
+  return list;
 }
 
 export async function conversation(id) {

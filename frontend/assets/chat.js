@@ -108,6 +108,8 @@ const state = {
   lastAssigned: null,
   lastExecution: null,
   cachedConversations: [],
+  recentLoaded: false,     // the recent list loaded this session
+  recentComplete: false,   // ...and it is the whole list, not one page of it
   controller: null,
   streaming: false,
   pending: null,
@@ -1794,7 +1796,15 @@ async function loadRecent() {
     const list = await conversations();
     state.cachedConversations = list || [];
     renderRecentList(state.cachedConversations);
-  } catch { /* the list is a convenience, not a dependency */ }
+    // Restoration may only treat a missing id as "gone" when this list loaded AND is complete.
+    state.recentLoaded = true;
+    state.recentComplete = Boolean(list?.complete);
+  } catch {
+    // The list is a convenience, not a dependency — but remember it did not load, so a
+    // network hiccup is never mistaken for "your conversation was deleted".
+    state.recentLoaded = false;
+    state.recentComplete = false;
+  }
 }
 
 /* ----------------------------------------------------------------- history */
@@ -1837,12 +1847,31 @@ export async function initChat() {
   loadCheckIns();
   const previous = recallConversation();
   if (previous) {
-    try {
-      await openConversation(previous);
-    } catch (error) {
-      // Say why. A silent reset here once looked exactly like "my history vanished".
-      console.error("could not restore the conversation", previous, error);
+    // Restore the last conversation without ever losing a valid one. A stored id can be
+    // stale (deleted, or from another account/session), but the recent list is paginated and
+    // can fail to load, so its absence alone proves nothing.
+    //  * List loaded, is COMPLETE, and lacks the id → it is gone: forget it quietly, and skip
+    //    a request that would only 404.
+    //  * Otherwise ask the server: 404 → gone, forget quietly and start fresh; 401 → signed
+    //    out, keep the id for after sign-in; network/server failure → KEEP the id (the
+    //    conversation is fine, we just could not reach it) and say so calmly.
+    const listed = (state.cachedConversations || [])
+      .some((c) => String(c.id) === String(previous));
+    if (!listed && state.recentLoaded && state.recentComplete) {
       rememberConversation(null);
+    } else {
+      try {
+        await openConversation(previous);
+      } catch (error) {
+        if (error?.status === 404) {
+          rememberConversation(null);
+        } else if (error?.status === 401) {
+          // request() has already cleared the expired token; keep the id for after sign-in.
+        } else {
+          console.warn("could not reach SALAAR to restore the conversation; keeping it", error);
+          setStatus("Couldn't reach SALAAR to restore your last conversation — it's safe. Refresh to try again.");
+        }
+      }
     }
   }
   els.input.value = recallDraft();
