@@ -6,6 +6,7 @@ import logging
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
 from rest_framework import status
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.generics import ListAPIView, RetrieveUpdateDestroyAPIView
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
@@ -15,6 +16,7 @@ from rest_framework.views import APIView
 from apps.core.logging import log_extra
 from apps.knowledge.extract import UnsupportedDocumentType, extract_text
 from apps.knowledge.ingestion import IngestionError, create_document, process_document
+from apps.knowledge.knowledge_ingestion import delete_knowledge_document
 from apps.knowledge.models import Chunk, Document, KnowledgeSource
 from apps.knowledge.retrieval import retrieve
 from apps.knowledge.serializers import (
@@ -39,13 +41,15 @@ class DocumentListCreateView(ListAPIView):
     parser_classes = [JSONParser, MultiPartParser, FormParser]
 
     def get_queryset(self):
+        user = self.request.user
         org = org_for(self.request)
-        if org:
-            base = Document.objects.filter(
-                Q(organization=org) | Q(owner=self.request.user, organization__isnull=True)
-            )
-        else:
-            base = Document.objects.filter(owner=self.request.user)
+        # Privacy enforcement: A user sees their own documents (private or shared),
+        # plus explicitly shared documents. A private document belonging to another
+        # organization member is NEVER exposed merely because they share an organization.
+        org_filter = (Q(organization=org) | Q(organization__isnull=True)) if org else Q()
+        base = Document.objects.filter(
+            org_filter & (Q(owner=user) | Q(visibility=Document.Visibility.SHARED))
+        )
 
         collection = self.request.query_params.get("collection")
         if collection:
@@ -121,14 +125,23 @@ class DocumentDetailView(RetrieveUpdateDestroyAPIView):
     serializer_class = DocumentSerializer
 
     def get_queryset(self):
+        user = self.request.user
         org = org_for(self.request)
-        if org:
-            base = Document.objects.filter(
-                Q(organization=org) | Q(owner=self.request.user, organization__isnull=True)
-            )
-        else:
-            base = Document.objects.filter(owner=self.request.user)
+        org_filter = (Q(organization=org) | Q(organization__isnull=True)) if org else Q()
+        base = Document.objects.filter(
+            org_filter & (Q(owner=user) | Q(visibility=Document.Visibility.SHARED))
+        )
         return base.annotate(chunk_count=Count("chunks"))
+
+    def perform_destroy(self, instance):
+        if instance.owner != self.request.user and not self.request.user.is_staff:
+            raise PermissionDenied("You can only delete your own documents.")
+        delete_knowledge_document(instance.id, user=self.request.user)
+
+    def perform_update(self, serializer):
+        if serializer.instance.owner != self.request.user and not self.request.user.is_staff:
+            raise PermissionDenied("You can only update your own documents.")
+        serializer.save()
 
 
 class DocumentChunksView(ListAPIView):
@@ -138,11 +151,12 @@ class DocumentChunksView(ListAPIView):
     serializer_class = ChunkSerializer
 
     def get_queryset(self):
+        user = self.request.user
         org = org_for(self.request)
+        org_filter = (Q(organization=org) | Q(organization__isnull=True)) if org else Q()
         doc = get_object_or_404(
             Document.objects.filter(
-                Q(organization=org) | Q(owner=self.request.user, organization__isnull=True)
-                if org else Q(owner=self.request.user)
+                org_filter & (Q(owner=user) | Q(visibility=Document.Visibility.SHARED))
             ),
             pk=self.kwargs["pk"],
         )
@@ -155,14 +169,20 @@ class DocumentReprocessView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, pk):
+        user = request.user
         org = org_for(request)
+        org_filter = (Q(organization=org) | Q(organization__isnull=True)) if org else Q()
         doc = get_object_or_404(
             Document.objects.filter(
-                Q(organization=org) | Q(owner=request.user, organization__isnull=True)
-                if org else Q(owner=request.user)
+                org_filter & (Q(owner=user) | Q(visibility=Document.Visibility.SHARED))
             ),
             pk=pk,
         )
+        if doc.owner != user and not user.is_staff:
+            return Response(
+                {"detail": "You can only reprocess your own documents."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         # Clear old chunks if re-indexing
         if doc.chunks.exists():
             doc.chunks.all().delete()
@@ -173,6 +193,10 @@ class DocumentReprocessView(APIView):
         process_document_task.delay(str(doc.id))
         doc.refresh_from_db()
         return Response(DocumentSerializer(doc).data, status=status.HTTP_202_ACCEPTED)
+
+
+#: Backward compatibility alias
+DocumentListView = DocumentListCreateView
 
 
 class SearchView(APIView):

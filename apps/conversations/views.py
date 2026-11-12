@@ -26,9 +26,9 @@ from apps.conversations.serializers import (
 from apps.knowledge.extract import (
     MaliciousFileRejected,
     UnsupportedDocumentType,
-    extract_text,
     validate_file_security,
 )
+from apps.knowledge.segments import extract_segments
 from apps.organisations.scoped import org_for
 
 
@@ -136,6 +136,7 @@ class ConversationAttachmentUploadView(APIView):
         width, height = None, None
         thumbnail_uri = ""
         extracted_text = ""
+        segments: list = []
 
         if is_image:
             try:
@@ -170,9 +171,11 @@ class ConversationAttachmentUploadView(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
         else:
-            # Text / Document parsing
+            # Text / Document parsing — format-aware, with structured provenance
             try:
-                extracted_text = extract_text(filename, raw)
+                extraction = extract_segments(filename, raw, mime=upload.content_type or "")
+                extracted_text = extraction.text
+                segments = extraction.segments_json()
             except UnsupportedDocumentType as exc:
                 return Response(
                     {"code": "unsupported_document", "message": str(exc)},
@@ -197,6 +200,7 @@ class ConversationAttachmentUploadView(APIView):
             image_height=height,
             thumbnail_data_uri=thumbnail_uri,
             extracted_text=extracted_text,
+            segments=segments,
         )
         attachment.file.save(filename, ContentFile(raw), save=True)
 

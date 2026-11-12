@@ -9,17 +9,31 @@ class ConversationAttachmentSerializer(serializers.ModelSerializer):
         fields = (
             "id", "filename", "content_type", "file_size",
             "is_image", "image_width", "image_height",
-            "thumbnail_data_uri", "created_at",
+            "thumbnail_data_uri", "segments", "created_at",
         )
         read_only_fields = fields
 
 
 class MessageSerializer(serializers.ModelSerializer):
+    #: Presentation-only association of this answer's claims to its citations (Phase 5).
+    #: Computed from the stored content + citations, so conversation restoration shows
+    #: claim-level evidence without re-running anything. It is NOT verification.
+    claim_evidence = serializers.SerializerMethodField()
+
     class Meta:
         model = Message
         fields = ("id", "role", "content", "seq", "tokens_in", "tokens_out",
-                  "as_of", "citations", "created_at")
-        read_only_fields = fields
+                  "as_of", "citations", "claim_evidence", "created_at")
+        read_only_fields = ("id", "role", "content", "seq", "tokens_in", "tokens_out",
+                            "as_of", "citations", "created_at")
+
+    def get_claim_evidence(self, obj):
+        # Only assistant answers that actually carry citations get an association.
+        if obj.role != Message.Role.ASSISTANT or not obj.citations:
+            return []
+        from apps.knowledge.claim_evidence import associate
+
+        return associate(obj.content, obj.citations)
 
 
 class ConversationSerializer(serializers.ModelSerializer):

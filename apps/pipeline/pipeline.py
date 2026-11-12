@@ -14,6 +14,7 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 from django.conf import settings
@@ -146,8 +147,15 @@ class ChatPipeline:
             except Exception:
                 effective_attachments = []
 
-        image_attachments = [a for a in effective_attachments if getattr(a, "is_image", False)]
-        doc_attachments = [a for a in effective_attachments if not getattr(a, "is_image", False)]
+        def _check_is_image(att) -> bool:
+            if getattr(att, "is_image", False):
+                return True
+            ct = getattr(att, "content_type", "") or ""
+            fn = getattr(att, "filename", "") or ""
+            return ct.startswith("image/") or Path(fn).suffix.lower() in (".png", ".jpg", ".jpeg", ".webp")
+
+        image_attachments = [a for a in effective_attachments if _check_is_image(a)]
+        doc_attachments = [a for a in effective_attachments if not _check_is_image(a)]
         has_images = bool(image_attachments)
         image_count = len(image_attachments)
 
@@ -260,27 +268,18 @@ class ChatPipeline:
         as_of = None
         quarantined: list[str] = []
 
-        # Admitting document attachments into conversation evidence
+        # Admitting document attachments into conversation evidence via structured segment retrieval
+        att_evidence = []
         if doc_attachments:
-            from apps.knowledge.retrieval import Evidence
-            for doc in doc_attachments:
-                txt = getattr(doc, "extracted_text", "")
-                if txt:
-                    evidence.append(Evidence(
-                        chunk_id=f"att-{doc.id}",
-                        document_id=str(doc.id),
-                        title=doc.filename,
-                        source=f"Attachment: {doc.filename}",
-                        source_ref=f"Attachment: {doc.filename}",
-                        source_date=None,
-                        score=1.0,
-                        text=txt,
-                    ))
-                    yield ("citation", {
-                        "title": doc.filename,
-                        "source": f"Attachment: {doc.filename}",
-                        "text": txt[:250],
-                    })
+            from apps.knowledge.attachment_retrieval import retrieve_attachment_segments
+            att_evidence = retrieve_attachment_segments(
+                attachments=doc_attachments,
+                query=guard.sanitized_text,
+                top_k=settings.KNOWLEDGE_TOP_K * 2,
+            )
+            evidence.extend(att_evidence)
+            for ev in att_evidence:
+                yield ("citation", ev.citation())
 
         # Structured Visual Findings Extraction & Evidence Quarantine
         vision_analysis = None
@@ -574,6 +573,12 @@ class ChatPipeline:
         effective_directive = DEPTHS.get(plan.depth, {}).get("directive", "")
         if applicability_assessment and applicability_assessment.guidance_for_reasoning:
             effective_directive = f"{effective_directive}\n\n[CRITICAL EVIDENCE GUIDANCE]:\n{applicability_assessment.guidance_for_reasoning}".strip()
+
+        if doc_attachments and att_evidence:
+            from apps.knowledge.attachment_retrieval import build_multi_document_context
+            doc_ctx = build_multi_document_context(att_evidence, query=guard.sanitized_text)
+            if doc_ctx:
+                effective_directive = f"{effective_directive}\n\n{doc_ctx}".strip()
 
         structured_plan = None
         if getattr(intent, "business_context", None) and intent.business_context.budget_inr:
