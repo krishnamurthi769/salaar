@@ -38,14 +38,43 @@ class Evidence:
     score: float
     text: str
     stale: bool = False
+    # --- Phase 5: enriched EvidenceRef (additive; display/citation only) ---------
+    # These never affect retrieval, grounding or verification — they exist so a citation
+    # can be traced back to an exact source location. All optional and backward-compatible.
+    filename: str = ""
+    file_type: str = ""          # pdf|docx|pptx|xlsx|csv|image|text|web
+    evidence_type: str = ""      # text|section|slide|cell|row|ocr|visual
+    method: str = ""             # extraction method (pdf_text|pdf_ocr|xlsx|vision_analysis|…)
+    confidence: float | None = None  # only when genuinely measured (OCR/vision), else None
+    attachment_id: str = ""      # conversation attachment id, when the source is an upload
+    location: dict | None = None  # structured {page|slide|sheet|cell_range|row|section|label}
+    segment_id: str = ""         # stable id; defaults to chunk_id
+
+    def _derived_filename(self) -> str:
+        if self.source.startswith("Attachment: "):
+            return self.source[len("Attachment: "):]
+        return (self.title or "").split(" · ")[0]
 
     def citation(self) -> dict:
+        """A display/persistence citation. Legacy keys are preserved verbatim; the enriched
+        EvidenceRef fields are additive, so existing consumers keep working unchanged."""
         return {
+            # --- legacy (kept operational) ---
             "document_id": self.document_id,
             "title": self.title,
             "source": self.source or self.title,
             "source_ref": self.source_ref,
             "as_of": self.source_date.date().isoformat() if self.source_date else None,
+            # --- Phase 5 enriched EvidenceRef (additive, backward-compatible) ---
+            "segment_id": self.segment_id or self.chunk_id,
+            "attachment_id": self.attachment_id or None,
+            "filename": self.filename or self._derived_filename(),
+            "file_type": self.file_type,
+            "evidence_type": self.evidence_type,
+            "location": self.location or {},
+            "excerpt": (self.text or "")[:400],
+            "method": self.method,
+            "confidence": self.confidence,
         }
 
 
