@@ -122,5 +122,61 @@ def figures(text: str) -> frozenset[Figure]:
     return frozenset(found)
 
 
+def remove_figures(text: str, allowed) -> str:
+    """The text with every mention of an `allowed` figure replaced by a space (DEF-CC-023 W2, SIGN-10).
+
+    Mentions are found with the same patterns, in the same order, as figures(), so "what is a figure" stays defined
+    in one place. A mention of any other figure is left exactly as written: it is masked while the later patterns
+    run (so its digits cannot be re-read as a plain number) and restored at the end.
+    """
+    allowed = frozenset(allowed or ())
+    if not text or not allowed:
+        return text or ""
+    kept: list[str] = []
+
+    def keep(original: str) -> str:
+        kept.append(original)
+        index, label = len(kept) - 1, ""
+        while True:                                   # letters only, so no pattern can match inside the mask
+            index, rem = divmod(index, 26)
+            label = chr(65 + rem) + label
+            if index == 0:
+                break
+            index -= 1
+        return f"\x00{label}\x00"
+
+    def decide(figure: Figure, original: str) -> str:
+        return " " if figure in allowed else keep(original)
+
+    rest = text
+    for pattern, kind in ((_MONEY_PREFIXED, MONEY), (_MONEY_UNIT, MONEY), (_PERCENT, PERCENT)):
+        def take(match, kind=kind):
+            unit = match.group(2) if match.lastindex and match.lastindex >= 2 else None
+            return decide(Figure(kind, _value(match.group(1), unit)), match.group(0))
+        rest = pattern.sub(take, rest)
+    rest = _THOUSANDS.sub(lambda m: decide(Figure(NUMBER, _value(m.group(1), "k")), m.group(0)), rest)
+
+    def words(match):
+        run, unit = match.group(1), (match.group(2) or "").lower()
+        has_scale = any(token in _SCALES and token != "hundred" for token in re.split(r"[\s-]+", run.lower()))
+        if not unit and not has_scale:
+            return match.group(0)            # ordinary language, not a figure
+        kind = PERCENT if unit.startswith("per") else MONEY if unit == "rupees" or has_scale and \
+            any(t in ("lakh", "lakhs", "crore", "crores") for t in run.lower().split()) else NUMBER
+        return decide(Figure(kind, round(_word_value(run), 4)), match.group(0))
+    rest = _WORD_RUN.sub(words, rest)
+    rest = _PLAIN.sub(lambda m: decide(Figure(NUMBER, _value(m.group(1))), m.group(0)), rest)
+    for index in range(len(kept) - 1, -1, -1):
+        label, i = "", index
+        while True:
+            i, rem = divmod(i, 26)
+            label = chr(65 + rem) + label
+            if i == 0:
+                break
+            i -= 1
+        rest = rest.replace(f"\x00{label}\x00", kept[index])
+    return rest
+
+
 def has_figure(text: str) -> bool:
     return bool(figures(text))

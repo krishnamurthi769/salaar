@@ -231,8 +231,11 @@ def verify(
         is a restated input, not a new claim (Allowances A and C);
       * structural numbers (Slide 1, Day 31-60, 90-day) are not figures (Allowance B);
       * a tagged claim keeps its exemption unless a retrieved source is on its topic (Rule 2).
-    These allowances apply only to those four exempt paths; a sentence checked before is checked
-    exactly as before, so nothing that blocked before can pass now.
+    DEF-CC-023 (SIGN-10, SIGN-11; GATE_FIXES_SPEC.md Part 1) widens Allowances A and C to every sentence, as a
+    rescue only: a sentence that would be unsupported is not counted if its figures are all founder or plan
+    figures (W1), and is supported if a source supports it once those figures are taken out (W2). A supported
+    sentence is never touched, so this lifts verdicts and never tightens one. Matching is by typed, normalised
+    value (`figures.Figure`).
 
     DEF-CC-024: `support_evidence` is every segment of the attached documents whose retrieved segments
     the answer was composed from, each a separate source. It counts only for "is this sentence
@@ -241,7 +244,7 @@ def verify(
     to check in full: each is added to the notes and turns a clean PASS into PASS_WITH_DISCLOSURES.
     It never lifts a BLOCK.
     """
-    from apps.guardrails.figures import figures
+    from apps.guardrails.figures import figures, remove_figures
 
     leaks = [finding.kind for finding in redact(answer or "").findings]
     sources = [
@@ -307,6 +310,21 @@ def verify(
             _supports_pre(body_terms, body_numbers, terms, numbers, min_overlap)
             for terms, numbers in every_source
         )
+        if not supported and allowed:
+            # DEF-CC-023 (SIGN-10, SIGN-11): the allowance only RESCUES a sentence that would fail. A supported
+            # sentence is never touched, so this can lift a verdict and can never tighten one (governance rule 12).
+            figs = figures(body)
+            if figs and figs <= allowed:             # W1: it only restates founder or plan figures
+                counters["allowance_given_hits" if figs <= given else "allowance_plan_hits"] += 1
+                continue
+            reduced = remove_figures(body, allowed)  # W2: only its new figures need a source
+            if reduced != body:
+                reduced_terms, reduced_numbers = _content_terms(reduced), _numbers(reduced)
+                if any(_supports_pre(reduced_terms, reduced_numbers, terms, numbers, min_overlap)
+                       for terms, numbers in every_source):
+                    supported = True
+                    body_terms, body_numbers = reduced_terms, reduced_numbers   # citations judged the same way
+                    best = max([best] + [_overlap_pre(reduced_terms, terms) for terms, _ in every_source])
 
         cited = [int(n) - 1 for n in _CITATION.findall(sentence)]
         citation_supported = None

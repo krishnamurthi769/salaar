@@ -5,10 +5,10 @@ Allowances A and C (DEF-CC-022) cover only sentences newly checked by Rules 1-2.
 verify() with given_figures and once end to end through the pipeline with real uploaded attachments (segment
 retrieval; no embeddings). Fake LLM only; no paid calls. It proves the mechanism, not how often it happens.
 
-Case C is a KNOWN DEFECT pinned, not the design: the plan expected it supported, because the document states
-the founder's ₹5,00,000. It is unsupported today: verify()'s support test compares raw numbers ({5, 100000}
-against {500000}), while figures() reads both as 500000. That is DEF-CC-029; when it is fixed, C flips to
-supported and this expectation must change with it.
+Widened 2026-11-13 (GATE_FIXES_SPEC.md Part 1, SIGN-10): founder figures are restated inputs in every sentence.
+A and B are now supported: the founder's ₹5 lakh is taken out and the new figure is in the document (W2). C is not
+checked at all: it only restates the founder's figure (W1). Before the widening all three were unsupported; C's
+raw-number mismatch (DEF-CC-029) is pinned separately in test_def_cc_023_widened_allowances.py.
 """
 import io
 
@@ -37,11 +37,10 @@ def _ev(text):
                     source_date=None, score=1.0, text=text)
 
 
-@pytest.mark.parametrize("case, expect_unsupported", [("A", True), ("B", True), ("C", True)])  # C: DEF-CC-029
+@pytest.mark.parametrize("case, expect_unsupported", [("A", False), ("B", False), ("C", False)])  # widened (SIGN-10)
 def test_constructed_case_through_verify(case, expect_unsupported):
     source, sentence = CASES[case]
     v = verify(sentence, evidence=[_ev(source)], given_figures=figures(QUESTION), emit_counters=False)
-    assert v.checked == 1
     assert (v.unsupported == [sentence]) is expect_unsupported, (case, v.unsupported)
 
 
@@ -56,7 +55,7 @@ def _pdf(text: str) -> bytes:
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("case, expect_unsupported", [("A", True), ("B", True), ("C", True)])  # C: DEF-CC-029
+@pytest.mark.parametrize("case, expect_unsupported", [("A", False), ("B", False), ("C", False)])  # widened (SIGN-10)
 def test_constructed_case_end_to_end_with_an_uploaded_attachment(case, expect_unsupported):
     from apps.billing.services import TokenService
     from apps.conversations.models import ConversationAttachment

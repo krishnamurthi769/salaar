@@ -151,13 +151,17 @@ def test_case10_structural_numbers_do_not_make_an_exempt_item_a_claim(item):
     assert verify(item, evidence=[TWELVE]).checked == 0
 
 
-# -- No relaxation of what is checked today (rule 11) -----------------------------------------
+# -- Rule 11, superseded by DEF-CC-023's widening (SIGN-09, SIGN-10) -----------------------------
 
-def test_a_sentence_checked_today_gets_no_allowance():
-    """Allowances apply only to the four exempt paths; an already-checked sentence is unchanged."""
+def test_rule11_superseded_founder_figures_are_inputs_in_every_sentence():
+    """DEF-CC-022 rule 11 ("an already-checked sentence gets no allowance") was overturned by the owner on 2026-11-13:
+    a sentence that only restates founder figures is not checked; a new figure beside them still must be supported."""
     given = _given("Plan a cloud kitchen with a ₹5 lakh budget")
-    verdict = verify("Your total budget is ₹5 lakh.", evidence=[TWELVE], given_figures=given)
-    assert verdict.checked == 1 and verdict.unsupported
+    restated = verify("Your total budget is ₹5 lakh.", evidence=[TWELVE], given_figures=given)
+    assert restated.checked == 0 and not restated.unsupported
+    mixed = "Your total budget is ₹5 lakh and the monthly rent is ₹99,000."
+    verdict = verify(mixed, evidence=[TWELVE], given_figures=given)
+    assert verdict.checked == 1 and verdict.unsupported == [mixed]
 
 
 # -- Case 11: the signed release-gate tests still pass ---------------------------------------
