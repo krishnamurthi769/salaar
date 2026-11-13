@@ -9,9 +9,9 @@
 import {
   ApiError, agentActivity, agents as fetchAgents, chatStream, conversation, conversations,
   decideApproval, deleteConversation,
-  dismissFinding, exportConversation, exportPdf, getDocument, isSignedIn, newIdempotencyKey,
+  dismissFinding, exportConversation, exportPdf, isSignedIn, newIdempotencyKey,
   renameConversation, routine as fetchRoutine,
-  setRoutine, shareConversation, speak, themes as fetchThemes, uploadDocument,
+  setRoutine, shareConversation, speak, themes as fetchThemes,
   uploadAttachment, deleteAttachment,
 } from "./api.js";
 import {
@@ -113,6 +113,7 @@ const state = {
   controller: null,
   streaming: false,
   pending: null,
+  attachments: [],   // files picked for the NEXT message: {localId,name,size,file,status,attachmentId,isImage,thumb,error}
 };
 
 const els = {};
@@ -938,88 +939,156 @@ function markAgent(node, status) {
   }
 }
 
-/* ---------------------------------------------------------- chat attachments */
+/* ---------------------------------------------------------- chat attachments
 
-function renderAttachment(name, chunks, status) {
+   Files picked here are attached to the NEXT message, as a collection. They upload to
+   /v1/attachments (ConversationAttachment) — the per-conversation path that reads images
+   through vision and documents through the text extractor, and that the chat turn binds to
+   this conversation. This is deliberately NOT /v1/documents (the permanent Knowledge
+   Centre), which is text-only and 415s images. The ids ride along with the question as
+   `attachment_ids`; the backend resolves and scopes them to the owner.
+*/
+
+const ATTACH_MAX_FILES = 10;
+const ATTACH_MAX_BYTES = 25 * 1024 * 1024;   // mirrors the backend's 25 MB ceiling
+// Documents only until image reading (G3) is reviewed: an image would start a vision call (SIGN-08).
+const ATTACH_ACCEPT = /\.(pdf|docx|pptx|xlsx|csv|tsv|txt|md|markdown|json|xml|ya?ml|rtf|html?|log|py|js|ts|tsx|jsx|sql|css|sh)$/i;
+const ATTACH_IMAGE = /\.(png|jpe?g|webp|gif|bmp|tiff?|heic)$/i;
+let attachSeq = 0;
+
+function humanSize(bytes) {
+  if (bytes == null) return "";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** The ids of files that finished uploading — the ones safe to send with a question. */
+function readyAttachmentIds() {
+  return state.attachments
+    .filter((a) => a.status === "ready" && a.attachmentId)
+    .map((a) => a.attachmentId);
+}
+
+/** One authoritative render of the composer's attachment row from state. */
+function renderAttachments() {
   if (!els.attachments) return;
-  const chip = document.createElement("div");
-  chip.className = `attachment ${status}`;
-  chip.innerHTML = `
-    <span class="attachment-mark" aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
-        <path d="M14 3v5h5M6 3h9l5 5v13H6z"/>
-      </svg>
-    </span>
-    <span class="attachment-name">${escapeHtml(name)}</span>
-    <span class="attachment-meta">${
-      status === "uploading" ? "reading…"
-        : status === "indexing" ? "indexing…"
-        : status === "error" ? "failed"
-        : `${chunks} chunk${chunks === 1 ? "" : "s"} indexed`}</span>`;
-  els.attachments.appendChild(chip);
-  return chip;
+  // Say where the files go: this message, not the permanent Knowledge Base (SIGN-08).
+  const note = state.attachments.length
+    ? `<span class="attachment-meta attachments-note" style="flex-basis: 100%">Attached to this message only. To keep a file, add it in Documents.</span>`
+    : "";
+  els.attachments.innerHTML = note + state.attachments.map((a) => {
+    const meta = a.status === "uploading" ? "reading…"
+      : a.status === "error" ? (a.error || "couldn't read")
+      : humanSize(a.size);
+    const face = a.thumb
+      ? `<img class="attachment-thumb" src="${a.thumb}" alt="">`
+      : `<span class="attachment-mark" aria-hidden="true">
+           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+             <path d="M14 3v5h5M6 3h9l5 5v13H6z"/></svg></span>`;
+    const retry = a.status === "error"
+      ? `<button type="button" class="attachment-retry" data-retry="${a.localId}">retry</button>`
+      : "";
+    return `<div class="attachment ${a.status}" data-id="${a.localId}">
+      ${face}
+      <span class="attachment-info">
+        <span class="attachment-name">${escapeHtml(a.name)}</span>
+        <span class="attachment-meta">${escapeHtml(meta)}</span>
+      </span>
+      ${retry}
+      <button type="button" class="attachment-remove" data-remove="${a.localId}"
+              aria-label="Remove ${escapeHtml(a.name)}">×</button>
+    </div>`;
+  }).join("");
 }
 
-async function attachFile(file) {
-  if (!file) return;
-  const chip = renderAttachment(file.name, 0, "uploading");
-  setStatus("Reading your document…");
+/** Validate and queue each picked file; uploads run concurrently (capped by the file limit). */
+function handleAttachments(files) {
+  const list = Array.from(files || []);
+  for (const file of list) {
+    if (state.attachments.length >= ATTACH_MAX_FILES) {
+      toast(`You can attach up to ${ATTACH_MAX_FILES} files per message.`, "error");
+      break;
+    }
+    if (file.size > ATTACH_MAX_BYTES) {
+      toast(`"${file.name}" is larger than 25 MB.`, "error");
+      continue;
+    }
+    if (ATTACH_IMAGE.test(file.name)) {
+      toast(`"${file.name}" is an image. Images can't be attached to a message yet; attach a document instead.`, "error");
+      continue;
+    }
+    if (!ATTACH_ACCEPT.test(file.name)) {
+      toast(`"${file.name}" is a file type I can't read yet.`, "error");
+      continue;
+    }
+    // A double-pick of the same file should not upload it twice.
+    if (state.attachments.some((a) => a.name === file.name && a.size === file.size)) {
+      continue;
+    }
+    const entry = {
+      localId: `att-${++attachSeq}`,
+      name: file.name,
+      size: file.size,
+      file,
+      status: "uploading",
+      attachmentId: null,
+      isImage: false,
+      thumb: "",
+      error: "",
+    };
+    state.attachments.push(entry);
+    uploadOne(entry);
+  }
+  renderAttachments();
+}
+
+/** Upload (or re-upload) one file to /v1/attachments, keeping its chip honest throughout. */
+async function uploadOne(entry) {
+  entry.status = "uploading";
+  entry.error = "";
+  renderAttachments();
   try {
-    let document_ = await uploadDocument({ file, title: file.name.replace(/\.[^.]+$/, "") });
-    chip?.remove();
-    const title = document_.title ?? file.name;
-    const chipNode = renderAttachment(title, document_.chunk_count ?? 0, "indexing");
-    setStatus("");
-
-    // Indexing runs behind a queue, so the upload returns before it is searchable.
-    // Say "indexing" and wait, rather than claiming it is ready when it is not — a
-    // document that is not yet indexed produces an answer that cites nothing.
-    if (document_.status && document_.status !== "indexed") {
-      document_ = await waitForIndexing(document_.id, chipNode, title);
-    }
-
-    if (document_.status === "indexed") {
-      chipNode?.remove();
-      renderAttachment(title, document_.chunk_count ?? 0, "ready");
-      toast("Indexed — ask your question and the answer will cite it.");
-    } else {
-      toast(document_.failure_reason || "That document could not be indexed.", "error");
-    }
+    const data = await uploadAttachment(entry.file);
+    entry.attachmentId = data.id;
+    entry.isImage = Boolean(data.is_image);
+    entry.thumb = data.thumbnail_data_uri || "";
+    if (data.file_size != null) entry.size = data.file_size;
+    entry.status = "ready";
   } catch (error) {
-    chip?.remove();
-    renderAttachment(file.name, 0, "error");
-    setStatus("");
-    toast(error.message ?? "That file could not be read.", "error");
-  }
-}
-
-/** Upload every picked file, one at a time so the status line and chips stay legible.
- *  The Attach button called this and it was never defined, so the button silently threw
- *  and nothing uploaded (D-55). */
-async function handleAttachments(files) {
-  for (const file of Array.from(files || [])) {
-    await attachFile(file);
-  }
-}
-
-/**
- * Poll until the background indexing finishes.
- *
- * Stops after about a minute: a document that has not indexed by then has a problem the
- * person needs to see, and a spinner that never resolves is worse than an error.
- */
-async function waitForIndexing(documentId, chipNode, title, { tries = 30, every = 2000 } = {}) {
-  for (let i = 0; i < tries; i += 1) {
-    await new Promise((resolve) => setTimeout(resolve, every));
-    try {
-      const document_ = await getDocument(documentId);
-      if (document_.status === "indexed" || document_.status === "failed") return document_;
-      if (chipNode) chipNode.querySelector(".attachment-meta").textContent = "indexing…";
-    } catch {
-      // a transient poll failure is not a failure of the upload
+    entry.status = "error";
+    if (error?.code === "unsupported_document" || error?.code === "invalid_image") {
+      entry.error = "unsupported format";
+    } else if (error?.code === "image_too_large" || error?.code === "file_too_large") {
+      entry.error = "too large";
+    } else {
+      entry.error = "upload failed";
     }
+    toast(error?.message ?? `"${entry.name}" could not be read.`, "error");
   }
-  return { status: "failed", title, failure_reason: "Indexing is taking longer than expected. Try again, or upload a smaller file." };
+  renderAttachments();
+}
+
+/** Remove a chip; delete the server-side attachment too if it had uploaded. */
+async function removeAttachment(localId) {
+  const entry = state.attachments.find((a) => a.localId === localId);
+  if (!entry) return;
+  state.attachments = state.attachments.filter((a) => a.localId !== localId);
+  renderAttachments();
+  if (entry.attachmentId) {
+    try { await deleteAttachment(entry.attachmentId); } catch { /* best effort cleanup */ }
+  }
+}
+
+/** Compact preview of the files that went out with a user message. */
+function renderUserAttachments(article, items) {
+  if (!items.length) return;
+  const row = document.createElement("div");
+  row.className = "msg-user-attachment-preview";
+  row.innerHTML = items.map((a) => a.thumb
+    ? `<img src="${a.thumb}" alt="${escapeHtml(a.name)}" title="${escapeHtml(a.name)}">`
+    : `<span class="attachment-name">${escapeHtml(a.name)}</span>`).join("");
+  bubble(article).appendChild(row);
 }
 
 /** The whole thread as one document — the working, not just the last paragraph. */
@@ -1133,6 +1202,15 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
   if (state.streaming || !text.trim()) return;
   if (!requireSignIn()) return;
 
+  // The files attached to THIS message. Only fully-uploaded ones go; a still-reading or
+  // failed file is left out with a note rather than silently dropped. Clear the composer
+  // row so the collection is not re-sent with the next question.
+  const sentAttachments = state.attachments.filter((a) => a.status === "ready" && a.attachmentId);
+  const attachmentIds = sentAttachments.map((a) => a.attachmentId);
+  const notReady = state.attachments.length - sentAttachments.length;
+  if (notReady > 0) toast(`${notReady} file(s) weren't ready and were not attached.`, "error");
+  if (state.attachments.length) { state.attachments = []; renderAttachments(); }
+
   state.pending = text;
   state.lastQuestion = text;
   state.streaming = true;
@@ -1144,6 +1222,7 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
   if (els.rail) resetAgents(els.rail);
   const userArticle = addMessage("user");
   textNode(userArticle).textContent = displayLabel || text;
+  renderUserAttachments(userArticle, sentAttachments);
   syncWatermark();
 
   const answer = addMessage("assistant");
@@ -1164,6 +1243,7 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
       agents: assigned,
       depth,
       language: chosenLanguage() === "auto" ? null : chosenLanguage(),
+      attachmentIds,
       idempotencyKey: idemKey,
       signal: state.controller.signal,
       onEvent: ({ event, data }) => {
@@ -1906,8 +1986,18 @@ export async function initChat() {
   els.attach?.addEventListener("click", () => els.file?.click());
   els.file?.addEventListener("change", (event) => {
     const files = Array.from(event.target.files || []);
-    event.target.value = "";
+    event.target.value = "";   // so re-picking the same file fires 'change' again
     handleAttachments(files);
+  });
+  // Remove / retry a single attachment from the composer row.
+  els.attachments?.addEventListener("click", (event) => {
+    const removeId = event.target.closest("[data-remove]")?.dataset.remove;
+    if (removeId) { removeAttachment(removeId); return; }
+    const retryId = event.target.closest("[data-retry]")?.dataset.retry;
+    if (retryId) {
+      const entry = state.attachments.find((a) => a.localId === retryId);
+      if (entry) uploadOne(entry);
+    }
   });
 
   // Chips and conversation search work from first load, not only after the first send.
@@ -1919,7 +2009,7 @@ export async function initChat() {
     dropZone?.addEventListener(kind, (event) => {
       event.preventDefault();
       dropZone.classList.toggle("dragging", kind === "dragover");
-      if (kind === "drop") attachFile(event.dataTransfer?.files?.[0]);
+      if (kind === "drop") handleAttachments(event.dataTransfer?.files);
     });
   });
 

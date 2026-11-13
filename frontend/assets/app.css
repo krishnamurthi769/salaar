@@ -588,6 +588,12 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; border: 1
   border: 1px solid var(--line);
   object-fit: cover;
 }
+.attachment-retry {
+  background: transparent; border: none; cursor: pointer; color: var(--dim);
+  font-family: var(--f-mono); font-size: 10.5px; padding: 2px 6px;
+  border-radius: 4px; text-decoration: underline;
+}
+.attachment-retry:hover { color: var(--ink); background: var(--line-2, rgba(0,0,0,0.04)); }
 
 .msg.user .msg-user-actions {
   display: flex; justify-content: flex-end; margin-top: 4px; opacity: 0; transition: opacity .15s;
