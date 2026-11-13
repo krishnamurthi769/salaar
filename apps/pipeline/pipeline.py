@@ -37,6 +37,46 @@ logger = logging.getLogger("salaar.pipeline")
 Event = tuple[str, dict[str, Any]]
 
 
+def _block_causes(answer_status, payload, critic_eval) -> tuple[list[str], list[str]]:
+    """DEF-CC-030 (SIGN-10): why the release gate blocked, as (reason codes, one plain sentence per cause).
+
+    Built only from what the gate already decided: the answer check's own status, its leak and scope findings, and
+    the Critic's findings. It explains a block; it never decides one.
+    """
+    payload = payload or {}
+    reasons: list[str] = []
+    sentences: list[str] = []
+    leaked = bool(payload.get("pii_leaks"))
+    drifted = payload.get("scope_ok") is False
+    if leaked:
+        reasons.append("data_leak")
+        sentences.append("SALAAR blocked this answer because it contained data that must not leave the system.")
+    if drifted:
+        reasons.append("out_of_scope")
+        sentences.append("SALAAR blocked this answer because it drifted outside what SALAAR covers.")
+    if critic_eval is not None and not critic_eval.passed:
+        findings = list(getattr(critic_eval, "findings", None) or [])
+        financial = [f for f in findings if f.dimension == "financial" and f.severity == "ERROR"]
+        if financial:
+            reasons.append("mathematical_contradiction")
+            sentences.append(f"SALAAR blocked this answer because {len(financial)} financial check(s) failed: "
+                             "the figures contradict each other.")
+        else:
+            reasons.append("invariant_violation")
+            sentences.append(f"SALAAR blocked this answer because {len(findings)} of the Critic's checks failed."
+                             if findings else "SALAAR blocked this answer because the Critic's checks failed.")
+    if answer_status == "BLOCK" and not leaked and not drifted:
+        checked = payload.get("checked") or 0
+        unsupported = payload.get("unsupported_count", len(payload.get("unsupported") or []))
+        reasons.append("unsupported_claims")
+        sentences.append(f"SALAAR blocked this answer because {unsupported} of its {checked} checked claims are not "
+                         "supported by the sources it was given.")
+    if not reasons:
+        reasons.append("verification_failed")
+        sentences.append("SALAAR blocked this answer because it did not pass verification.")
+    return reasons, sentences
+
+
 class ChatPipeline:
     def __init__(self, *, guard: GuardService | None = None,
                  router: ModelRouter | None = None, retriever=None,
@@ -741,6 +781,7 @@ class ChatPipeline:
 
         # Layer 07 — verify the answer against the evidence it was given.
         verdict_payload = None
+        answer_gate_status = None   # DEF-CC-030: the answer check's own status, before the Critic can override it
         if self.verify_enabled and text_out:
             from apps.guardrails.figures import figures
             from apps.guardrails.output import verify
@@ -763,6 +804,7 @@ class ChatPipeline:
             metrics.record_event("output_verification", passed=str(verdict.passed).lower())
             metrics.observe("salaar_output_faithfulness", verdict.faithfulness)
             verdict_payload = verdict.as_dict()
+            answer_gate_status = verdict_payload.get("status")
 
             # Phase 06.3.7: Multi-Dimensional Critic Agent Verification
             critic_eval = None
@@ -825,20 +867,20 @@ class ChatPipeline:
             produced.clear()
             # FAIL-CLOSED: Block release of all critical deliverables & redact unverified storage
             violations_count = len(critic_eval.findings) if critic_eval else 1
-            has_financial_err = any(
-                f.dimension == "financial" and f.severity == "ERROR"
-                for f in (critic_eval.findings if critic_eval else [])
-            )
-            block_reason = "mathematical_contradiction" if has_financial_err else "invariant_violation"
+            # DEF-CC-030 (SIGN-10): say the real cause. The marker prefix stays: the frontend and the release-gate
+            # tests recognise a blocked answer by it.
+            reasons, explanation = _block_causes(answer_gate_status, verdict_payload, critic_eval)
+            block_message = " ".join(explanation)
             yield ("warning", {
                 "code": "critic_blocked_deliverable",
-                "reason": block_reason,
-                "message": f"SALAAR verification gate blocked release of this deliverable because {violations_count} critical invariant violation(s) were detected.",
+                "reason": reasons[0],
+                "reasons": reasons,
+                "message": block_message,
                 "execution_id": exec_id,
             })
             self._persist_assistant(
                 conversation,
-                f"[DELIVERABLE BLOCKED - EXECUTION {exec_id}]: This business plan output violated SALAAR critical financial invariants and was blocked before founder release.",
+                f"[DELIVERABLE BLOCKED - EXECUTION {exec_id}]: {block_message}",
                 as_of=as_of,
                 citations=citations,
                 tokens_in=usage["tokens_in"],

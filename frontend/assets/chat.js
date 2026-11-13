@@ -1639,13 +1639,17 @@ async function openConversation(id) {
     } else {
       const content = message.content ?? "";
       if (content.startsWith("[DELIVERABLE BLOCKED")) {
-        const isFinancial = content.toLowerCase().includes("financial") || content.toLowerCase().includes("mathematical");
-        const title = isFinancial 
-          ? "&#9888; Deliverable Blocked — Financial Invariant Contradiction" 
+        // DEF-CC-030: the text after the marker is the cause the release gate recorded. Answers blocked before that
+        // fix all stored one fixed "financial invariants" sentence, whatever the cause, so it is not repeated as fact.
+        const stated = content.replace(/^\[DELIVERABLE BLOCKED[^\]]*\]:\s*/, "").trim();
+        const legacy = /violated SALAAR critical financial invariants/i.test(stated);
+        const isFinancial = !legacy && /financial|mathematical/i.test(stated);
+        const title = isFinancial
+          ? "&#9888; Deliverable Blocked — Financial Invariant Contradiction"
           : "&#9888; Deliverable Blocked — Verification Gate";
-        const desc = isFinancial
-          ? "SALAAR's financial validator blocked release of this deliverable because internal mathematical contradictions were detected in the business model."
-          : "SALAAR's verification gate blocked release of this deliverable due to critical invariant violations.";
+        const desc = legacy
+          ? "SALAAR's verification gate blocked release of this answer. The reason was not recorded for answers blocked before this was fixed."
+          : escapeHtml(stated);
         bubble(article).innerHTML = `
           <div class="invariant-blocked-card" style="border: 2px solid #C85A32; background: #FFF7F5; padding: 1.2rem; border-radius: 8px; margin: 0.5rem 0;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.6rem;">
