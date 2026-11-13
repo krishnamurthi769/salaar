@@ -122,8 +122,15 @@ def test_case9_a_blueprint_row_whose_figure_is_in_the_plan_is_not_unsupported():
 
 
 def test_case9_a_blueprint_row_not_in_the_plan_is_checked():
+    """The row is checked and unsupported (the point of case 9). Its status depends on the source since DEF-CC-028
+    (SIGN-10): TWELVE is a market report, not about equipment, so it no longer blocks the row and the answer says so;
+    an equipment quote that contradicts the row still blocks it."""
     plan = _given("| Primary Equipment | ₹190,000 |")
     verdict = verify("| Equipment | ₹2,40,000 |", evidence=[TWELVE], plan_figures=plan)
+    assert verdict.unsupported and verdict.status == "PASS_WITH_DISCLOSURES"
+    assert any(note.startswith("The sources retrieved were not about") for note in verdict.notes)
+    quote = SimpleNamespace(title="Equipment quote", text="Kitchen equipment quote: the equipment total is ₹1,90,000.")
+    verdict = verify("| Equipment | ₹2,40,000 |", evidence=[quote], plan_figures=plan)
     assert verdict.unsupported and verdict.status == "BLOCK"
 
 

@@ -266,10 +266,12 @@ def verify(
         "tag_exemption_kept_offtopic": 0, "tag_exemption_kept_floor": 0,
         "table_rows_checked": 0, "table_rows_unsupported": 0,
         "allowance_given_hits": 0, "allowance_plan_hits": 0,
+        "unrelated_sources_disclosed": 0,
     }
     assumptions_kept = 0
 
     sentences: list[SentenceCheck] = []
+    sentence_terms: list[set] = []   # DEF-CC-028: each checked sentence's terms, for the relevance test
     unsupported: list[str] = []
     for sentence in _split(answer):
         tagged = bool(_TIER_TAG.search(sentence))
@@ -304,6 +306,8 @@ def verify(
         # "[1]" is a reference, not a number the sentence is asserting.
         body = _CITATION.sub(" ", sentence)
         body_terms, body_numbers = _content_terms(body), _numbers(body)
+        # DEF-CC-028: Rule 2 reads the sentence without its tier tag; only a tagged sentence needs its own tokens.
+        topic_basis = (_content_terms(_CITATION.sub(" ", _TIER_TAG.sub(" ", sentence))) if tagged else body_terms)
         overlaps = [_overlap_pre(body_terms, terms) for terms, _ in every_source]
         best = max(overlaps) if overlaps else 0.0
         supported = bool(every_source) and any(
@@ -334,6 +338,7 @@ def verify(
                 and _supports_pre(body_terms, body_numbers, *tokenised[index], min_overlap)
                 for index in cited
             )
+        sentence_terms.append(topic_basis)
         sentences.append(SentenceCheck(
             sentence=sentence, supported=supported, overlap=best,
             cited=cited, citation_supported=citation_supported,
@@ -346,6 +351,21 @@ def verify(
                 counters["table_rows_unsupported"] += 1
 
     checked = len(sentences)
+    # DEF-CC-028 (SIGN-10, SIGN-11, SIGN-12): a checked sentence is RELEVANT when it shares any topic word (a
+    # non-digit content term) with a source (evidence or DEF-CC-024 support). Rule 2's 0.60 overlap was measured
+    # too strict for this: it called a source stating "monthly burn ₹35,000" unrelated to a claimed ₹50 Crore burn.
+    # The faithfulness BLOCK below also needs the relevant sentences to fail.
+    # On tokens already computed (each source is tokenised once per call): topic terms are content terms without digits.
+    source_topics = [{t for t in terms if not t.isdigit()} for terms, _ in every_source]
+
+    def _is_relevant(terms: set) -> bool:
+        topic = {t for t in terms if not t.isdigit()}
+        return bool(topic) and any(topic & st for st in source_topics)
+
+    relevant = [s for s, terms in zip(sentences, sentence_terms) if _is_relevant(terms)]
+    relevant_faithfulness = (
+        sum(1 for s in relevant if s.supported) / len(relevant) if relevant else 1.0
+    )
     faithfulness = (
         sum(1 for s in sentences if s.supported) / checked if checked else 1.0
     )
@@ -370,9 +390,21 @@ def verify(
 
     if leaks or not scope_ok:
         status = "BLOCK"
-    elif sources and checked > 0 and faithfulness < 0.4:
+    elif sources and checked > 0 and faithfulness < 0.4 and relevant and relevant_faithfulness < 0.4:
+        # The committed condition AND a stricter one, so this can only remove a block, never add one (rule 12).
         status = "BLOCK"
-        notes.append("The answer contains significant unsupported factual claims contradicted by evidence.")
+        notes.append("The answer contains significant factual claims not supported by the relevant sources.")
+    elif sources and checked > 0 and faithfulness < 0.4:
+        # DEF-CC-028: the committed rule would have blocked, but the sources are not about these claims. Treated as
+        # an answer that met no sources: disclosed, never a clean PASS.
+        status = "PASS_WITH_DISCLOSURES"
+        unrelated = sum(1 for s in sentences if not s.supported and s not in relevant)
+        notes.append(f"The sources retrieved were not about {unrelated} of the checked claims; those claims are "
+                     "unverified.")
+        counters["unrelated_sources_disclosed"] += 1
+        if emit_counters:
+            from apps.ops import metrics
+            metrics.record_event("unrelated_sources_disclosed")
     elif (not sources and checked > 0) or (faithfulness < faithfulness_target and checked > 0):
         status = "PASS_WITH_DISCLOSURES"
     else:
