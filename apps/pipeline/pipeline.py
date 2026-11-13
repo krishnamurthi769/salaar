@@ -54,6 +54,12 @@ def _block_causes(answer_status, payload, critic_eval) -> tuple[list[str], list[
     if drifted:
         reasons.append("out_of_scope")
         sentences.append("SALAAR blocked this answer because it drifted outside what SALAAR covers.")
+    money = list(payload.get("unsourced_money") or [])
+    if money:
+        # DEF-CC-032 (SIGN-13): money that no source states and no shown working produces.
+        reasons.append("unsourced_money")
+        sentences.append(f"SALAAR blocked this answer because {len(money)} money claim(s) appear in no source and "
+                         "are not worked out from sourced figures.")
     if critic_eval is not None and not critic_eval.passed:
         findings = list(getattr(critic_eval, "findings", None) or [])
         financial = [f for f in findings if f.dimension == "financial" and f.severity == "ERROR"]
@@ -65,7 +71,8 @@ def _block_causes(answer_status, payload, critic_eval) -> tuple[list[str], list[
             reasons.append("invariant_violation")
             sentences.append(f"SALAAR blocked this answer because {len(findings)} of the Critic's checks failed."
                              if findings else "SALAAR blocked this answer because the Critic's checks failed.")
-    if answer_status == "BLOCK" and not leaked and not drifted:
+    # Only when the ratio rule itself blocked; older payloads without the flag fall back to the previous behaviour.
+    if answer_status == "BLOCK" and not leaked and not drifted and payload.get("faithfulness_blocked", not money):
         checked = payload.get("checked") or 0
         unsupported = payload.get("unsupported_count", len(payload.get("unsupported") or []))
         reasons.append("unsupported_claims")

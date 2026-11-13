@@ -104,6 +104,8 @@ class OutputVerdict:
     notes: list[str] = field(default_factory=list)
     sentences: list[SentenceCheck] = field(default_factory=list)
     status: str = "PASS"  # "PASS", "PASS_WITH_DISCLOSURES", or "BLOCK"
+    unsourced_money: list[str] = field(default_factory=list)   # DEF-CC-032: sentences that block on money
+    faithfulness_blocked: bool = False                         # the ratio rule blocked (not only money)
 
     def as_dict(self) -> dict:
         return {
@@ -118,6 +120,8 @@ class OutputVerdict:
             "scope_ok": self.scope_ok,
             "used_sources": self.used_sources,
             "notes": self.notes,
+            "unsourced_money": [s[:160] for s in self.unsourced_money],
+            "faithfulness_blocked": self.faithfulness_blocked,
         }
 
 
@@ -181,6 +185,33 @@ def _supports_pre(claim_terms: set[str], claim_numbers: set[int], source_terms: 
     if claim_numbers - source_numbers:
         return False
     return _overlap_pre(claim_terms, source_terms) >= min_overlap
+
+
+#: DEF-CC-032 (SIGN-13): money in no source blocks, when at least one source was retrieved (scope b). A module flag
+#: so the direction test (governance rule 12) can compare the committed behaviour with the rule on.
+MONEY_RULE_ENABLED = True
+NO_SOURCE_FIGURES_NOTE = "Figures in this answer are not verified against any document."
+_ARITHMETIC = re.compile(r"(?i)[+×*=]|\bx\b|\bplus\b|\bminus\b|\btimes\b|\bless\b|(?<=\s)[-−](?=\s)")
+
+
+def _shown_derivation(text: str, figs, result, sourced) -> bool:
+    """DEF-CC-032 §3: `result` is worked out in `text` from sourced figures: an operator is written, and two or more
+    sourced money figures sum to it (or the larger minus the smaller does), or a sourced money figure times a plain
+    number does. Within 0.5% (or ₹1) for rounding. One operation only; percentages are not covered."""
+    from apps.guardrails.figures import MONEY, NUMBER
+    if not _ARITHMETIC.search(text):
+        return False
+    tolerance = max(1.0, 0.005 * result.value)
+    others = [f for f in figs if f != result]
+    money = [f for f in others if f.kind == MONEY]
+    if len(money) >= 2 and all(f in sourced for f in money):
+        if abs(sum(f.value for f in money) - result.value) <= tolerance:
+            return True
+        smaller, larger = sorted(f.value for f in money)[-2:]
+        if abs((larger - smaller) - result.value) <= tolerance:
+            return True
+    plain = [f for f in others if f.kind == NUMBER]
+    return any(m in sourced and abs(m.value * n.value - result.value) <= tolerance for m in money for n in plain)
 
 
 def _split(answer: str) -> list[str]:
@@ -266,12 +297,13 @@ def verify(
         "tag_exemption_kept_offtopic": 0, "tag_exemption_kept_floor": 0,
         "table_rows_checked": 0, "table_rows_unsupported": 0,
         "allowance_given_hits": 0, "allowance_plan_hits": 0,
-        "unrelated_sources_disclosed": 0,
+        "unrelated_sources_disclosed": 0, "unsourced_money_blocks": 0,
     }
     assumptions_kept = 0
 
     sentences: list[SentenceCheck] = []
     sentence_terms: list[set] = []   # DEF-CC-028: each checked sentence's terms, for the relevance test
+    money_candidates: list[str] = []  # DEF-CC-032: unsupported checked sentences, and [CALCULATED] lines kept exempt
     unsupported: list[str] = []
     for sentence in _split(answer):
         tagged = bool(_TIER_TAG.search(sentence))
@@ -289,13 +321,20 @@ def verify(
                 counters["allowance_given_hits" if figs <= given else "allowance_plan_hits"] += 1
                 continue
             if tagged:
+                # DEF-CC-032: a [CALCULATED] money figure must show its working even when the tag keeps its
+                # exemption; the tag is not reliable yet (DEF-CC-020). [ASSUMPTION]/[UNKNOWN] are a known hole.
+                calculated = _TIER_TAG.search(sentence).group(1).upper().startswith("CALCULATED")
                 if len(_topic_terms(plain)) < TAG_TERM_FLOOR:
                     counters["tag_exemption_kept_floor"] += 1
                     assumptions_kept += 1
+                    if calculated:
+                        money_candidates.append(plain)
                     continue
                 if not _on_topic(plain, sources, topic_overlap):
                     counters["tag_exemption_kept_offtopic"] += 1
                     assumptions_kept += 1
+                    if calculated:
+                        money_candidates.append(plain)
                     continue
                 counters["tag_exemption_removed"] += 1
                 path = "tag"
@@ -345,6 +384,7 @@ def verify(
         ))
         if not supported:
             unsupported.append(sentence)
+            money_candidates.append(body)
             if path == "tag":
                 counters["tag_exemption_removed_unsupported"] += 1
             elif path == "row":
@@ -388,11 +428,13 @@ def verify(
         if not scope_ok:
             notes.append(f"The answer drifted outside the domain ({verdict.reason}).")
 
+    faithfulness_blocked = False
     if leaks or not scope_ok:
         status = "BLOCK"
     elif sources and checked > 0 and faithfulness < 0.4 and relevant and relevant_faithfulness < 0.4:
         # The committed condition AND a stricter one, so this can only remove a block, never add one (rule 12).
         status = "BLOCK"
+        faithfulness_blocked = True
         notes.append("The answer contains significant factual claims not supported by the relevant sources.")
     elif sources and checked > 0 and faithfulness < 0.4:
         # DEF-CC-028: the committed rule would have blocked, but the sources are not about these claims. Treated as
@@ -424,6 +466,35 @@ def verify(
         if status == "PASS":
             status = "PASS_WITH_DISCLOSURES"
 
+    # DEF-CC-032 (SIGN-13). Last, so no later rule can soften it. It only ever raises a status or adds a note
+    # (governance rule 12, tighten only).
+    unsourced_money: list[str] = []
+    if MONEY_RULE_ENABLED:
+        from apps.guardrails.figures import MONEY
+        if every_source:
+            candidates = [(text, figures(text)) for text in money_candidates]
+            candidates = [(text, figs) for text, figs in candidates
+                          if any(f.kind == MONEY and f not in allowed for f in figs)]
+            if candidates:
+                sourced = set(allowed)
+                for source in sources + support_sources:
+                    sourced |= figures(source)
+                for text, figs in candidates:
+                    if any(f.kind == MONEY and f not in sourced and not _shown_derivation(text, figs, f, sourced)
+                           for f in figs):
+                        unsourced_money.append(text)
+            if unsourced_money:
+                for text in unsourced_money:
+                    notes.append(f"A money figure appears in no source and is not worked out from sourced figures: "
+                                 f"\"{text.strip()[:140]}\"")
+                counters["unsourced_money_blocks"] += 1
+                status = "BLOCK"
+        elif any(f.kind == MONEY and f not in allowed for f in figures(_CITATION.sub(" ", answer or ""))):
+            # Scope (b): with no sources the answer is not blocked, but the founder is told plainly.
+            notes.append(NO_SOURCE_FIGURES_NOTE)
+            if status == "PASS":
+                status = "PASS_WITH_DISCLOSURES"
+
     passed = (status != "BLOCK")
     verdict = OutputVerdict(
         passed=passed,
@@ -437,6 +508,8 @@ def verify(
         used_sources=bool(sources),
         notes=notes,
         sentences=sentences,
+        unsourced_money=unsourced_money,
+        faithfulness_blocked=faithfulness_blocked,
     )
     record = {
         "event": "output_verification", "passed": passed, "status": status,

@@ -127,8 +127,11 @@ def test_case9_a_blueprint_row_not_in_the_plan_is_checked():
     an equipment quote that contradicts the row still blocks it."""
     plan = _given("| Primary Equipment | ₹190,000 |")
     verdict = verify("| Equipment | ₹2,40,000 |", evidence=[TWELVE], plan_figures=plan)
-    assert verdict.unsupported and verdict.status == "PASS_WITH_DISCLOSURES"
+    assert verdict.unsupported
     assert any(note.startswith("The sources retrieved were not about") for note in verdict.notes)
+    # DEF-CC-032 (SIGN-13, scope b): a source was retrieved and ₹2,40,000 is in none of them, so the row blocks on
+    # money even though DEF-CC-028 judged the source unrelated.
+    assert verdict.status == "BLOCK" and verdict.unsourced_money == ["| Equipment | ₹2,40,000 |"]
     quote = SimpleNamespace(title="Equipment quote", text="Kitchen equipment quote: the equipment total is ₹1,90,000.")
     verdict = verify("| Equipment | ₹2,40,000 |", evidence=[quote], plan_figures=plan)
     assert verdict.unsupported and verdict.status == "BLOCK"

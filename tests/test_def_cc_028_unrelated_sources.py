@@ -10,10 +10,14 @@ PASS_WITH_DISCLOSURES with a note, never PASS. Counter (SIGN-10 amendment): `unr
 import logging
 import random
 
+from apps.guardrails import output as O
 from apps.guardrails.output import verify
 from apps.knowledge.retrieval import Evidence
 
 NOTE = "The sources retrieved were not about"
+MONEY_NOTE = "appears in no source and is not worked out from sourced figures"
+# DEF-CC-032 (SIGN-13, scope b) runs after this rule and blocks a ₹ figure in no source even when the sources are
+# unrelated. These tests isolate DEF-CC-028 by switching the money rule off; the composition is asserted separately.
 
 
 def _ev(text, title="lease.pdf · page 2"):
@@ -36,14 +40,22 @@ def test_a_supported_relevant_claim_passes():
     assert v.status == "PASS"
 
 
-def test_unrelated_sources_do_not_block_and_the_answer_says_so(caplog):
+def test_unrelated_sources_do_not_block_and_the_answer_says_so(caplog, monkeypatch):
     answer = "Your bakery should open with 2 ovens costing ₹3 lakh in Pune."
+    monkeypatch.setattr(O, "MONEY_RULE_ENABLED", False)
     with caplog.at_level(logging.INFO, logger="salaar.guardrails"):
         v = verify(answer, evidence=KB_OFF)
     assert v.status == "PASS_WITH_DISCLOSURES" and v.unsupported == [answer]
     assert any(n.startswith(NOTE) and "1 of the checked claims" in n for n in v.notes)
     rec = [r for r in caplog.records if getattr(r, "event", "") == "output_verification"][-1]
     assert rec.unrelated_sources_disclosed == 1
+
+
+def test_composition_money_in_no_source_still_blocks_an_answer_this_rule_lifts():
+    """DEF-CC-032 scope (b): sources were retrieved, so ₹3 lakh in no source blocks; both notes say why."""
+    v = verify("Your bakery should open with 2 ovens costing ₹3 lakh in Pune.", evidence=KB_OFF, emit_counters=False)
+    assert v.status == "BLOCK"
+    assert any(n.startswith(NOTE) for n in v.notes) and any(MONEY_NOTE in n for n in v.notes)
 
 
 def test_the_counter_stays_zero_when_nothing_is_lifted(caplog):
@@ -54,9 +66,10 @@ def test_the_counter_stays_zero_when_nothing_is_lifted(caplog):
     assert [r.unrelated_sources_disclosed for r in recs] == [0, 0]
 
 
-def test_direction_a_block_is_only_ever_removed_and_a_removed_block_is_disclosed():
+def test_direction_a_block_is_only_ever_removed_and_a_removed_block_is_disclosed(monkeypatch):
     """Governance rule 12. The committed rule's BLOCK condition is rebuilt from the verdict's own fields
     (sources used, checked, faithfulness; no leak, in scope), so no old code is needed to compare against."""
+    monkeypatch.setattr(O, "MONEY_RULE_ENABLED", False)      # this rule's direction, in isolation
     rng = random.Random(28)
     topics = {
         "lease": "lease rent deposit ground floor unit landlord clause monthly",
@@ -92,10 +105,11 @@ def test_rule_b_a_contradiction_sharing_one_word_still_blocks():
     assert v.status == "BLOCK"
 
 
-def test_direction_holds_when_a_supported_sentence_has_no_topic_words():
+def test_direction_holds_when_a_supported_sentence_has_no_topic_words(monkeypatch):
     """Rule 12's edge under rule B: a supported sentence made only of figures has no topic words, so it is not
     'relevant'. The committed rule does not block this answer (1 of 2 supported); the new rule must not either."""
     answer = "₹18,000. The monthly rent for the ground-floor unit is Rs 25,000."
+    monkeypatch.setattr(O, "MONEY_RULE_ENABLED", False)      # this rule's direction, in isolation
     v = verify(answer, evidence=LEASE, emit_counters=False)
     assert v.checked == 2 and v.faithfulness == 0.5
     assert v.status != "BLOCK"
