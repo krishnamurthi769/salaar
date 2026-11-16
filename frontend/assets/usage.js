@@ -2,11 +2,23 @@
 import { plans as fetchPlans, startCheckout, usage as fetchUsage } from "./api.js";
 import { escapeHtml, formatDate, formatTokens, refreshMeter, requireSignIn, toast } from "./ui.js";
 
+/** DEF-CC-018 (SIGN-15): a charge the provider did not fully report is marked, never shown as exact. */
+const BASIS_MARKS = {
+  estimated: ["estimated", "Estimated from the length of the text: the model did not report its token count."],
+  mixed: ["partly estimated", "Part of this charge was estimated from the length of the text."],
+  unknown: ["not measured", "Charged before token counts were recorded: this count was not measured."],
+};
+
+export function basisMark(entry) {
+  const mark = entry.reason === "usage" ? BASIS_MARKS[entry.usage_basis] : undefined;
+  return mark ? ` <span class="tag" title="${escapeHtml(mark[1])}">${escapeHtml(mark[0])}</span>` : "";
+}
+
 function statementRow(entry) {
   const positive = Number(entry.delta) >= 0;
   return `
     <tr>
-      <td>${escapeHtml(entry.reason.replace(/_/g, " "))}</td>
+      <td>${escapeHtml(entry.reason.replace(/_/g, " "))}${basisMark(entry)}</td>
       <td class="${positive ? "pos" : "neg"}">${positive ? "+" : ""}${formatTokens(entry.delta)}</td>
       <td>${formatTokens(entry.balance_after)}</td>
       <td class="muted">${escapeHtml(formatDate(entry.created_at) ?? "")}</td>

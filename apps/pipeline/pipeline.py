@@ -24,6 +24,7 @@ from apps.guardrails.service import Action, GuardService
 from apps.llm.budget import Budget
 from apps.llm.errors import BudgetExceeded, LLMError
 from apps.llm.router import ModelRouter
+from apps.llm.usage import UsageRecord
 from apps.llm.task_router import TaskCategory, calculate_cost_inr, route_founder_task
 from apps.llm.types import Usage
 from apps.ops import metrics
@@ -156,6 +157,11 @@ class ChatPipeline:
         if server_buffer_financials is False or os.environ.get("SALAAR_DISABLE_RELEASE_GATE") == "1":
             raise SecurityConfigurationError("Bypassing the mandatory server-side financial release gate is strictly prohibited.")
         exec_id = str(correlation_id or (conversation.id if conversation else None) or f"exec-{uuid.uuid4().hex[:12]}")
+        # DEF-CC-018 (SIGN-15): a fresh record of every model call this request makes (composer and agents share the
+        # router), with the provider that served it. Only its real-provider calls are charged.
+        # A router without a record (a duck-typed test double) contributes nothing billable: the safe direction.
+        start_record = getattr(self.router, "start_usage_record", None)
+        usage_record = start_record() if callable(start_record) else UsageRecord()
 
         # Layer 01/02 — guardrails. Nothing downstream runs if this refuses.
         guard = self.guard.screen(text)
@@ -767,14 +773,26 @@ class ChatPipeline:
             yield ("done", {"status": "failed"})
             return
 
+        # DEF-CC-018 (SIGN-15): usage comes from the router's record of what served each call: provider tokens where
+        # reported, the script-aware estimate where not. The composer is the last completed stream; every other call
+        # (the agents) is tokens_agents. Only real-provider calls are billable.
+        composer_calls = [c for c in usage_record.calls if c.kind == "stream"]
+        composer_call = composer_calls[-1] if composer_calls else None
         usage = {
-            "tokens_in": sum(len(m.text_content.split()) for m in messages),
-            "tokens_out": len(text_out.split()),
-            "tokens_agents": agent_tokens,
+            "tokens_in": composer_call.input_tokens if composer_call else 0,
+            "tokens_out": composer_call.output_tokens if composer_call else 0,
         }
+        usage["tokens_agents"] = max(0, usage_record.total_tokens - usage["tokens_in"] - usage["tokens_out"])
         usage["total"] = usage["tokens_in"] + usage["tokens_out"] + usage["tokens_agents"]
+        usage["billable_tokens"] = usage_record.billable_tokens
+        usage["usage_basis"] = usage_record.basis
+        usage["estimated"] = usage_record.estimated
+        usage["served_providers"] = usage_record.served_providers
         try:
-            budget.charge(Usage(input_tokens=usage["tokens_in"], output_tokens=usage["tokens_out"]))
+            # The in-request guard keeps its original word-count unit: switching it to provider tokens would change
+            # which answers are refused after generation, which is outside DEF-CC-018 (recorded follow-up).
+            budget.charge(Usage(input_tokens=sum(len(m.text_content.split()) for m in messages),
+                                output_tokens=len(text_out.split())))
         except BudgetExceeded as exc:
             logger.warning("budget exceeded", extra={"event": "layer_budget"})
             yield ("error", {"code": exc.code, "message": exc.message, "retryable": False})
@@ -849,10 +867,8 @@ class ChatPipeline:
         critic_status = verdict_payload.get("status", "PASS") if verdict_payload else "PASS"
         is_blocked = (critic_status == "BLOCK" or (verdict_payload and not verdict_payload.get("passed", True)))
 
-        actual_cost_inr = calculate_cost_inr(
-            route.provider, route.model, usage["tokens_in"], usage["tokens_out"]
-        )
-        usage["actual_cost_inr"] = actual_cost_inr
+        # DEF-CC-018: priced per call from the SERVED model; the fake model costs nothing.
+        usage["actual_cost_inr"] = usage_record.billable_cost_inr
         usage["model"] = route.model
         usage["provider"] = route.provider
         usage["execution_id"] = exec_id
@@ -861,8 +877,10 @@ class ChatPipeline:
             # The idempotency key ties this usage charge to one logical request, so a
             # retry or crash-replay of the same request cannot charge the owner twice.
             charge_key = f"usage:{idem_key}" if idem_key else ""
-            usage["balance_after"] = self._meter(owner, tokens=usage["total"],
-                                                 run_id=agent_run_id, idem_key=charge_key)
+            # DEF-CC-018: only real-provider tokens are charged; a run with none writes no ledger row.
+            usage["balance_after"] = self._meter(owner, tokens=usage["billable_tokens"],
+                                                 run_id=agent_run_id, idem_key=charge_key,
+                                                 usage_basis=usage["usage_basis"] or "unknown")
         metrics.record_tokens("input", usage["tokens_in"])
         metrics.record_tokens("output", usage["tokens_out"])
         metrics.record_tokens("agents", usage["tokens_agents"])
@@ -1048,10 +1066,13 @@ class ChatPipeline:
                        tokens_in=tokens_in, tokens_out=tokens_out)
 
     @staticmethod
-    def _meter(owner, *, tokens: int, run_id: str | None, idem_key: str = "") -> int:
+    def _meter(owner, *, tokens: int, run_id: str | None, idem_key: str = "",
+               usage_basis: str = "unknown") -> int:
         from apps.agents.models import AgentRun
         from apps.billing.services import TokenService
 
-        ref_run = AgentRun.objects.filter(id=run_id).first() if run_id else None
-        TokenService.charge(owner, tokens=tokens, ref_run=ref_run, note="chat", idem_key=idem_key)
+        if tokens > 0:
+            ref_run = AgentRun.objects.filter(id=run_id).first() if run_id else None
+            TokenService.charge(owner, tokens=tokens, ref_run=ref_run, note="chat", idem_key=idem_key,
+                                usage_basis=usage_basis)
         return TokenService.balance(owner)

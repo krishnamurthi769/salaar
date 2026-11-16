@@ -63,7 +63,8 @@ class TokenService:
 
     @staticmethod
     def append(user, *, delta: int, reason: str, ref_run=None, note: str = "",
-               organization=None, idem_key: str = "") -> TokenLedger:
+               organization=None, idem_key: str = "",
+               usage_basis: str = TokenLedger.UsageBasis.MEASURED) -> TokenLedger:
         """Append one ledger row, with the next per-user `seq` (FLAKY-01, SIGN-14).
 
         Each attempt is one transaction: lock the user row, read the latest row by `seq`, write `seq + 1`. The lock
@@ -74,7 +75,12 @@ class TokenService:
 
         When `idem_key` is given, the charge is written at most once: a retry (or a crash-and-replay) that supplies
         the same key returns the original row instead of charging again.
+
+        `usage_basis` says how the count was made (DEF-CC-018, SIGN-15); an unknown value is refused before anything
+        is written.
         """
+        if usage_basis not in TokenLedger.UsageBasis.values:
+            raise ValueError(f"unknown usage basis {usage_basis!r}")
         if organization is None:
             from apps.organisations.models import default_organization_for
 
@@ -95,7 +101,7 @@ class TokenService:
                     entry = TokenLedger.objects.create(
                         user=user, organization=organization, delta=delta, reason=reason,
                         balance_after=opening + delta, ref_run=ref_run, note=note[:200],
-                        idem_key=idem_key, seq=last_seq + 1,
+                        idem_key=idem_key, seq=last_seq + 1, usage_basis=usage_basis,
                     )
             except IntegrityError as exc:
                 if idem_key:
@@ -129,16 +135,21 @@ class TokenService:
         return entry
 
     @classmethod
-    def charge(cls, user, *, tokens: int, ref_run=None, note: str = "", idem_key: str = ""):
+    def charge(cls, user, *, tokens: int, ref_run=None, note: str = "", idem_key: str = "",
+               usage_basis: str = TokenLedger.UsageBasis.UNKNOWN):
         """Charge usage. A zero or negative charge is a no-op, never a credit.
 
         `idem_key` ties the charge to one logical operation so a retried or replayed
-        request cannot double-charge (see `append`).
+        request cannot double-charge (see `append`). `usage_basis` records whether the
+        tokens were measured or estimated (DEF-CC-018); a caller that does not say is
+        recorded as unknown, never as measured.
         """
+        if usage_basis not in TokenLedger.UsageBasis.values:
+            raise ValueError(f"unknown usage basis {usage_basis!r}")
         if tokens <= 0:
             return None
         return cls.append(user, delta=-tokens, reason=TokenLedger.Reason.USAGE,
-                          ref_run=ref_run, note=note, idem_key=idem_key)
+                          ref_run=ref_run, note=note, idem_key=idem_key, usage_basis=usage_basis)
 
     @classmethod
     def ensure_signup_grant(cls, user):
@@ -153,7 +164,7 @@ class TokenService:
         rows = TokenLedger.objects.filter(user=user).order_by("-seq")[:limit]
         return [
             {"delta": r.delta, "reason": r.reason, "balance_after": r.balance_after,
-             "note": r.note, "created_at": r.created_at.isoformat()}
+             "note": r.note, "created_at": r.created_at.isoformat(), "usage_basis": r.usage_basis}
             for r in rows
         ]
 

@@ -27,8 +27,8 @@ def _user(tag):
 
 
 def _chain(user):
-    rows = list(TokenLedger.objects.filter(user_id=user.pk).order_by("seq"))
-    return [(r.seq, r.delta, r.balance_after) for r in rows]
+    # Named columns only, so the helper also works while a later migration's column is not yet applied (DEF-CC-018).
+    return list(TokenLedger.objects.filter(user_id=user.pk).order_by("seq").values_list("seq", "delta", "balance_after"))
 
 
 def _descending_uuids():

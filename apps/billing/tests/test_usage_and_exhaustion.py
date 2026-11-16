@@ -20,10 +20,15 @@ def plans(db):
     return Plan.objects.get(code="free"), Plan.objects.get(code="pro")
 
 
-def _pipeline():
+def _pipeline(provider=None):
     return ChatPipeline(guard=GuardService(),
-                        router=ModelRouter(providers={"fake": FakeProvider()}),
+                        router=ModelRouter(providers={"fake": provider or FakeProvider()}),
                         agents_enabled=False)
+
+
+class _BillableStub(FakeProvider):
+    """Served under a real provider's name: DEF-CC-018 (SIGN-15) charges only real-provider usage."""
+    name = "sarvam"
 
 
 @pytest.mark.django_db
@@ -42,11 +47,11 @@ def test_an_exhausted_account_is_stopped_with_an_upgrade_path(fresh_user, plans)
 @pytest.mark.django_db
 def test_a_funded_account_runs_and_is_charged(fresh_user, plans):
     TokenService.grant(fresh_user, tokens=50_000, reason="signup_grant")
-    events = list(_pipeline().run(QUESTION, owner=fresh_user))
+    events = list(_pipeline(_BillableStub()).run(QUESTION, owner=fresh_user))
     usage = next(data for event, data in events if event == "usage")
-    assert usage["total"] > 0
-    assert usage["balance_after"] == 50_000 - usage["total"]
-    assert TokenService.balance(fresh_user) == 50_000 - usage["total"]
+    assert usage["billable_tokens"] > 0
+    assert usage["balance_after"] == 50_000 - usage["billable_tokens"]
+    assert TokenService.balance(fresh_user) == 50_000 - usage["billable_tokens"]
 
 
 @override_settings(PAYMENT_GATEWAY="razorpay", RAZORPAY_WEBHOOK_SECRET="s")

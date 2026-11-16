@@ -14,7 +14,8 @@ from django.conf import settings
 
 from apps.llm.budget import Budget
 from apps.llm.registry import get_provider, provider_is_usable
-from apps.llm.types import ChatMessage, Completion, ModelChoice
+from apps.llm.types import ChatMessage, Completion, ModelChoice, Usage
+from apps.llm.usage import CallUsage, UsageRecord, measured_or_estimated
 
 logger = logging.getLogger("salaar.llm")
 
@@ -23,6 +24,34 @@ class ModelRouter:
     def __init__(self, budget: Budget | None = None, providers: dict | None = None) -> None:
         self.budget = budget
         self._providers = providers or {}
+        #: DEF-CC-018 (SIGN-15): every call this router makes, with the provider that SERVED it and its usage.
+        #: The pipeline starts a fresh record per request; billing charges only its real-provider calls.
+        self.usage = UsageRecord()
+
+    def start_usage_record(self) -> UsageRecord:
+        """Begin a fresh per-request record and return it."""
+        self.usage = UsageRecord()
+        return self.usage
+
+    @staticmethod
+    def _prompt_text(messages: list[ChatMessage]) -> str:
+        return "\n".join(m.text_content for m in messages)
+
+    @staticmethod
+    def _reset_stream_usage(provider) -> None:
+        # A provider that can read usage from its stream exposes it as `last_stream_usage` after the stream ends.
+        if hasattr(provider, "last_stream_usage"):
+            provider.last_stream_usage = None
+
+    def _record(self, provider, model: str, messages: list[ChatMessage], output: str, reported: Usage | None,
+                kind: str) -> None:
+        served = getattr(provider, "name", "") or "unknown"
+        tokens_in, tokens_out, basis = measured_or_estimated(
+            reported_in=reported.input_tokens if reported else 0,
+            reported_out=reported.output_tokens if reported else 0,
+            prompt=self._prompt_text(messages), output=output)
+        self.usage.add(CallUsage(provider=served, model=model, input_tokens=tokens_in,
+                                 output_tokens=tokens_out, basis=basis, kind=kind))
 
     def _get(self, name: str):
         """Injected providers win, so tests can assert on a specific instance."""
@@ -90,6 +119,7 @@ class ModelRouter:
     ) -> Completion:
         choice = self.choose(tier, language=language, provider=provider, model=model)
         chosen_provider = self._get(choice.provider)
+        self._reset_stream_usage(chosen_provider)
         completion = chosen_provider.complete(
             messages,
             model=choice.model,
@@ -98,6 +128,11 @@ class ModelRouter:
             json_schema=json_schema,
             reasoning_effort=reasoning_effort,
         )
+        reported = completion.usage
+        if not reported.total:
+            # Collected from a stream (a streaming-only endpoint): the stream may have reported what the reply did not.
+            reported = getattr(chosen_provider, "last_stream_usage", None) or reported
+        self._record(chosen_provider, choice.model, messages, completion.text, reported, "complete")
         if self.budget is not None:
             self.budget.charge(completion.usage)
         logger.info(
@@ -126,10 +161,17 @@ class ModelRouter:
     ) -> Iterator[str]:
         choice = self.choose(tier, language=language, provider=provider, model=model)
         chosen_provider = self._get(choice.provider)
-        yield from chosen_provider.stream(
+        self._reset_stream_usage(chosen_provider)
+        produced: list[str] = []
+        for chunk in chosen_provider.stream(
             messages,
             model=choice.model,
             temperature=temperature,
             max_tokens=max_tokens,
             reasoning_effort=reasoning_effort,
-        )
+        ):
+            produced.append(chunk)
+            yield chunk
+        # Recorded only when the stream completes: a failed or abandoned stream is never charged.
+        self._record(chosen_provider, choice.model, messages, "".join(produced),
+                     getattr(chosen_provider, "last_stream_usage", None), "stream")

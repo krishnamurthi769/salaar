@@ -97,6 +97,13 @@ class TokenLedger(TimeStampedModel):
         REFUND = "refund", "Refund"
         ADJUSTMENT = "adjustment", "Adjustment"
 
+    class UsageBasis(models.TextChoices):
+        """DEF-CC-018 v0.3 amendment 1 (SIGN-15): how the row's token count was made."""
+        MEASURED = "measured", "Measured"        # reported by the provider, or an exact grant
+        ESTIMATED = "estimated", "Estimated"     # the script-aware estimate (the provider reported nothing)
+        MIXED = "mixed", "Mixed"                 # some calls measured, some estimated
+        UNKNOWN = "unknown", "Unknown"           # usage written before this field existed; never guessed
+
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
                              related_name="token_ledger")
     delta = models.IntegerField(help_text="Positive credits, negative usage.")
@@ -111,6 +118,7 @@ class TokenLedger(TimeStampedModel):
     #: FLAKY-01 (SIGN-14): the user's own running order, 1, 2, 3, ... assigned inside `append()`'s transaction.
     #: Ids are random UUIDs and timestamps can tie or step backwards, so "latest" is the highest seq, never a time.
     seq = models.PositiveBigIntegerField()
+    usage_basis = models.CharField(max_length=10, choices=UsageBasis.choices, default=UsageBasis.MEASURED)
 
     class Meta:
         db_table = "billing_token_ledger"

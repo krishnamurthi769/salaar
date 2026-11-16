@@ -377,6 +377,18 @@ AGENTS_MAX_CONCURRENCY = env.int(
 METERING_ENABLED = env.bool("METERING_ENABLED", default=True)
 TOKENS_SIGNUP_GRANT = env.int("TOKENS_SIGNUP_GRANT", default=20000)
 BILLING_PERIOD_DAYS = env.int("BILLING_PERIOD_DAYS", default=30)
+# DEF-CC-018 v0.3 amendment 1 (SIGN-15): characters per token, by script, for the estimate used ONLY when a real
+# provider reports no usage.
+# MEASURED 2026-11-16 on sarvam-105b (spec §9): the same passage in four languages, tokens = prompt_tokens(passage
+# twice) - prompt_tokens(passage once): latin 4.53 (English), devanagari 3.99 (Hindi), tamil 4.15, telugu 3.43.
+# One passage per language, translated by Claude (not native-reviewed).
+# UNVERIFIED starting values, not measured: bengali, gurmukhi, gujarati, odia, kannada, malayalam (1.5), other (2.0).
+USAGE_ESTIMATE_CHARS_PER_TOKEN = {
+    "latin": 4.53,
+    "devanagari": 3.99, "tamil": 4.15, "telugu": 3.43,
+    "bengali": 1.5, "gurmukhi": 1.5, "gujarati": 1.5, "odia": 1.5, "kannada": 1.5, "malayalam": 1.5,
+    "other": 2.0,
+}
 
 PAYMENT_GATEWAY = env("PAYMENT_GATEWAY", default="razorpay")
 RAZORPAY_KEY_ID = env("RAZORPAY_KEY_ID", default="")
