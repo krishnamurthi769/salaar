@@ -381,12 +381,14 @@ BILLING_PERIOD_DAYS = env.int("BILLING_PERIOD_DAYS", default=30)
 # provider reports no usage.
 # MEASURED 2026-11-16 on sarvam-105b (spec §9): the same passage in four languages, tokens = prompt_tokens(passage
 # twice) - prompt_tokens(passage once): latin 4.53 (English), devanagari 3.99 (Hindi), tamil 4.15, telugu 3.43.
+# MEASURED 2026-11-16, DEF-CC-018b Part B (SIGN-16), same method and paragraph: bengali 4.15, gujarati 3.41,
+# kannada 4.15, malayalam 3.54, odia 3.65, gurmukhi 3.30.
 # One passage per language, translated by Claude (not native-reviewed).
-# UNVERIFIED starting values, not measured: bengali, gurmukhi, gujarati, odia, kannada, malayalam (1.5), other (2.0).
+# UNVERIFIED starting value, not measured: other (2.0), for scripts outside these ten.
 USAGE_ESTIMATE_CHARS_PER_TOKEN = {
     "latin": 4.53,
     "devanagari": 3.99, "tamil": 4.15, "telugu": 3.43,
-    "bengali": 1.5, "gurmukhi": 1.5, "gujarati": 1.5, "odia": 1.5, "kannada": 1.5, "malayalam": 1.5,
+    "bengali": 4.15, "gujarati": 3.41, "kannada": 4.15, "malayalam": 3.54, "odia": 3.65, "gurmukhi": 3.30,
     "other": 2.0,
 }
 

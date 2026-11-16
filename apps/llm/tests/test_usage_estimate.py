@@ -68,3 +68,15 @@ def test_the_ratios_come_from_settings(settings):
     settings.USAGE_ESTIMATE_CHARS_PER_TOKEN = {**RATIOS, "devanagari": 3.0}
     text = "किराया हर महीने"
     assert estimate_tokens(text) == math.ceil(len(text) / 3.0)
+
+
+def test_every_indic_script_has_a_ratio_measured_on_sarvam_not_a_starting_value():
+    """DEF-CC-018b Part B (SIGN-16): all nine Indic scripts were measured on sarvam-105b with the same paragraph.
+
+    The unverified starting value (1.5) overstated these scripts by 2.2-2.8x. Measured values all fall between
+    3.3 and 4.2 characters per token; a value back at a starting guess fails here."""
+    from config.settings import base
+
+    measured = {"latin": 4.53, "devanagari": 3.99, "tamil": 4.15, "telugu": 3.43, "bengali": 4.15,
+                "gujarati": 3.41, "kannada": 4.15, "malayalam": 3.54, "odia": 3.65, "gurmukhi": 3.30}
+    assert {k: base.USAGE_ESTIMATE_CHARS_PER_TOKEN[k] for k in measured} == measured
