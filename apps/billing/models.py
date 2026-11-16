@@ -108,11 +108,14 @@ class TokenLedger(TimeStampedModel):
     #: Ties a usage charge to one logical operation. A second charge with the same key is
     #: refused by the unique constraint below, so a retry or crash cannot double-charge.
     idem_key = models.CharField(max_length=200, blank=True, default="")
+    #: FLAKY-01 (SIGN-14): the user's own running order, 1, 2, 3, ... assigned inside `append()`'s transaction.
+    #: Ids are random UUIDs and timestamps can tie or step backwards, so "latest" is the highest seq, never a time.
+    seq = models.PositiveBigIntegerField()
 
     class Meta:
         db_table = "billing_token_ledger"
-        ordering = ("-created_at",)
-        indexes = [models.Index(fields=["user", "-created_at"])]
+        ordering = ("-seq",)
+        indexes = [models.Index(fields=["user", "-seq"], name="billing_ledger_user_seq_idx")]
         constraints = [
             # At most one charge per (user, idempotency key). Partial so the empty default
             # never collides. Works on PostgreSQL (primary) and SQLite (tests).
@@ -121,6 +124,9 @@ class TokenLedger(TimeStampedModel):
                 condition=Q(idem_key__gt=""),
                 name="unique_usage_charge_per_idem_key",
             ),
+            # FLAKY-01: one row per (user, seq). Two writers that compute the same seq cannot both commit; the loser
+            # retries in `append()`, so the sequence has no duplicates and (rolled-back attempts) no gaps.
+            models.UniqueConstraint(fields=["user", "seq"], name="unique_ledger_seq_per_user"),
         ]
 
     def __str__(self) -> str:

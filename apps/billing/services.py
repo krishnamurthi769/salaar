@@ -14,7 +14,7 @@ from datetime import timedelta
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
-from django.db.models import Sum
+from django.db.models import Max, Sum
 from django.utils import timezone
 
 from apps.billing.models import Plan, Subscription, TokenLedger
@@ -36,6 +36,14 @@ def audit(*, actor, action: str, target: str = "", data: dict | None = None,
 
 
 # ------------------------------------------------------------------ ledger
+#: FLAKY-01 v0.3 §8: a charge whose seq collides is retried this many times, then refused as a whole.
+LEDGER_SEQ_RETRIES = 3
+
+
+class LedgerContention(RuntimeError):
+    """The ledger row could not be written after every retry. Nothing was charged or granted (§8)."""
+
+
 class TokenService:
     """The only writer of the ledger."""
 
@@ -44,7 +52,7 @@ class TokenService:
         """Current balance. O(1) from the latest row, falling back to a sum."""
         latest = (
             TokenLedger.objects.filter(user=user)
-            .order_by("-created_at", "-id")
+            .order_by("-seq")
             .values_list("balance_after", flat=True)
             .first()
         )
@@ -54,45 +62,62 @@ class TokenService:
         return int(total or 0)
 
     @staticmethod
-    @transaction.atomic
     def append(user, *, delta: int, reason: str, ref_run=None, note: str = "",
                organization=None, idem_key: str = "") -> TokenLedger:
-        """Append one ledger row. Locks the user row so the balance cannot race.
+        """Append one ledger row, with the next per-user `seq` (FLAKY-01, SIGN-14).
 
-        When `idem_key` is given, the charge is written at most once: a retry (or a
-        crash-and-replay) that supplies the same key returns the original row instead
-        of charging again. The row lock serialises same-user writes; the partial
-        unique constraint on (user, idem_key) is the durable cross-process backstop.
+        Each attempt is one transaction: lock the user row, read the latest row by `seq`, write `seq + 1`. The lock
+        serialises same-user writers on PostgreSQL (it is a no-op on SQLite). The unique constraint on (user, seq) is
+        the backstop: if two writers still compute the same seq, the loser's attempt rolls back whole and is retried,
+        up to LEDGER_SEQ_RETRIES times. If every attempt collides, LedgerContention is raised and nothing is written,
+        never a dropped charge and never a double one.
+
+        When `idem_key` is given, the charge is written at most once: a retry (or a crash-and-replay) that supplies
+        the same key returns the original row instead of charging again.
         """
-        get_user_model().objects.select_for_update().filter(pk=user.pk).first()
-        if idem_key:
-            existing = TokenLedger.objects.filter(user=user, idem_key=idem_key).first()
-            if existing is not None:
-                logger.info("ledger idempotent replay", extra={
-                    "event": "ledger_idem_hit", "idem_key": idem_key, "reason": reason})
-                return existing
-        opening = TokenService.balance(user)
         if organization is None:
             from apps.organisations.models import default_organization_for
 
             organization = default_organization_for(user)
-        try:
-            with transaction.atomic():
-                entry = TokenLedger.objects.create(
-                    user=user, organization=organization, delta=delta, reason=reason,
-                    balance_after=opening + delta, ref_run=ref_run, note=note[:200],
-                    idem_key=idem_key,
-                )
-        except IntegrityError:
-            # A concurrent writer won the race on the same (user, idem_key): return theirs.
-            if idem_key:
-                existing = TokenLedger.objects.filter(user=user, idem_key=idem_key).first()
-                if existing is not None:
-                    return existing
-            raise
-        logger.info("ledger", extra={"event": "ledger_append", "reason": reason,
-                                     "delta": delta, "balance_after": entry.balance_after})
-        return entry
+        for attempt in range(LEDGER_SEQ_RETRIES + 1):
+            try:
+                with transaction.atomic():
+                    get_user_model().objects.select_for_update().filter(pk=user.pk).first()
+                    if idem_key:
+                        existing = TokenLedger.objects.filter(user=user, idem_key=idem_key).first()
+                        if existing is not None:
+                            logger.info("ledger idempotent replay", extra={
+                                "event": "ledger_idem_hit", "idem_key": idem_key, "reason": reason})
+                            return existing
+                    latest = (TokenLedger.objects.filter(user=user).order_by("-seq")
+                              .values_list("seq", "balance_after").first())
+                    last_seq, opening = latest if latest is not None else (0, 0)
+                    entry = TokenLedger.objects.create(
+                        user=user, organization=organization, delta=delta, reason=reason,
+                        balance_after=opening + delta, ref_run=ref_run, note=note[:200],
+                        idem_key=idem_key, seq=last_seq + 1,
+                    )
+            except IntegrityError as exc:
+                if idem_key:
+                    # A concurrent writer won the race on the same (user, idem_key): return theirs.
+                    existing = TokenLedger.objects.filter(user=user, idem_key=idem_key).first()
+                    if existing is not None:
+                        return existing
+                if "seq" not in str(exc):
+                    raise
+                logger.warning("ledger seq collision", extra={
+                    "event": "ledger_seq_retry", "attempt": attempt + 1, "reason": reason})
+                from apps.ops import metrics
+                metrics.record_event("ledger_seq_retry")
+                continue
+            logger.info("ledger", extra={"event": "ledger_append", "reason": reason,
+                                         "delta": delta, "balance_after": entry.balance_after})
+            return entry
+        logger.error("ledger contention", extra={
+            "event": "ledger_contention", "user": str(user.pk), "idem_key": idem_key, "reason": reason,
+            "delta": delta})
+        raise LedgerContention(
+            f"the charge could not be recorded after {LEDGER_SEQ_RETRIES} attempts; nothing was charged")
 
     @classmethod
     def grant(cls, user, *, tokens: int, reason: str, note: str = "", ref_run=None):
@@ -125,7 +150,7 @@ class TokenService:
 
     @staticmethod
     def statement(user, *, limit: int = 20) -> list[dict]:
-        rows = TokenLedger.objects.filter(user=user)[:limit]
+        rows = TokenLedger.objects.filter(user=user).order_by("-seq")[:limit]
         return [
             {"delta": r.delta, "reason": r.reason, "balance_after": r.balance_after,
              "note": r.note, "created_at": r.created_at.isoformat()}

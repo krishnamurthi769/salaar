@@ -34,8 +34,9 @@ def test_message_seq_is_unique_within_a_conversation(user):
 
 @pytest.mark.django_db
 def test_token_ledger_records_a_running_balance(user):
-    TokenLedger.objects.create(user=user, delta=5000, reason="signup_grant", balance_after=5000)
-    TokenLedger.objects.create(user=user, delta=-1200, reason="usage", balance_after=3800)
+    # FLAKY-01 (SIGN-14): every ledger row carries its per-user seq; TokenService.append() assigns it in the app.
+    TokenLedger.objects.create(user=user, delta=5000, reason="signup_grant", balance_after=5000, seq=1)
+    TokenLedger.objects.create(user=user, delta=-1200, reason="usage", balance_after=3800, seq=2)
     assert sum(TokenLedger.objects.filter(user=user).values_list("delta", flat=True)) == 3800
 
 
