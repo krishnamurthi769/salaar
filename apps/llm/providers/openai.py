@@ -6,6 +6,7 @@ changing `base_url` and the model names in settings.
 from __future__ import annotations
 
 import logging
+import threading
 from collections.abc import Iterator
 from typing import Any
 
@@ -18,6 +19,24 @@ logger = logging.getLogger("salaar.llm")
 
 class OpenAICompatibleProvider(HTTPProvider):
     name = "openai"
+
+    # -- DEF-CC-018b (SIGN-16): the token counts a stream reports in its final `usage` event ----------------------
+    # Kept PER THREAD: providers are cached once per process (registry.get_provider) and gunicorn serves requests on
+    # several threads, so a plain field on this shared object could hand one request's count to another. The router
+    # reads it after a stream completes, in the same thread that iterated the stream.
+    def _stream_usage_local(self) -> threading.local:
+        local = self.__dict__.get("_stream_usage_state")
+        if local is None:
+            local = self.__dict__.setdefault("_stream_usage_state", threading.local())
+        return local
+
+    @property
+    def last_stream_usage(self) -> Usage | None:
+        return getattr(self._stream_usage_local(), "usage", None)
+
+    @last_stream_usage.setter
+    def last_stream_usage(self, value: Usage | None) -> None:
+        self._stream_usage_local().usage = value
 
     def headers(self) -> dict[str, str]:
         headers = {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"}
@@ -105,7 +124,8 @@ class OpenAICompatibleProvider(HTTPProvider):
                 text=text,
                 provider=self.name,
                 model=model,
-                usage=Usage(input_tokens=0, output_tokens=0),
+                # DEF-CC-018b: the counts the collected stream reported, if it reported any.
+                usage=self.last_stream_usage or Usage(input_tokens=0, output_tokens=0),
                 finish_reason="stop",
             )
         choice = (raw.get("choices") or [{}])[0]
@@ -146,7 +166,11 @@ class OpenAICompatibleProvider(HTTPProvider):
             json_schema=None,
             reasoning_effort=reasoning_effort,
         )
+        self.last_stream_usage = None                      # DEF-CC-018b: never inherit an earlier stream's count
         for event in self.post_sse("/chat/completions", payload):
+            if event.get("usage"):
+                # The final event of a stream sent with stream_options.include_usage carries the call's counts.
+                self.last_stream_usage = self._usage(event)
             for choice in event.get("choices") or []:
                 delta = choice.get("delta") or {}
                 # A reasoning model streams its thinking as `reasoning_content` before
