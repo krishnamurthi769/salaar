@@ -173,3 +173,69 @@ def test_production_runs_the_celery_worker_and_beat_as_services():
         assert "env_file" in services[name], name
     for name, volume in (prod.get("volumes") or {}).items():
         assert volume is None or not {"build", "image", "command"} & set(volume), f"volumes: holds a service: {name}"
+
+
+PROD_NGINX = DEPLOY / "nginx" / "frontend.prod.conf.template"
+
+
+def _server_blocks(text: str) -> list[str]:
+    """Top-level `server { ... }` blocks, by brace depth."""
+    blocks, depth, start = [], 0, None
+    for index, char in enumerate(text):
+        if char == "{":
+            if depth == 0:
+                start = text.rfind("server", 0, index)
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0 and start is not None:
+                blocks.append(text[start:index + 1])
+                start = None
+    return blocks
+
+
+def test_production_nginx_serves_https_and_redirects_http():
+    """DEPLOY-02: production forces HTTPS, so nginx must serve it. Port 80 only redirects, except certbot's
+    renewal challenge, which must keep working while nginx holds the port."""
+    text = PROD_NGINX.read_text()
+    assert text.count("{") == text.count("}")
+    blocks = _server_blocks(re.sub(r"(?m)#.*$", "", text))
+    plain = [b for b in blocks if re.search(r"listen 80;", b)]
+    tls = [b for b in blocks if re.search(r"listen 443 ssl;", b)]
+    assert len(plain) == 1 and len(tls) == 1
+
+    assert "/.well-known/acme-challenge/" in plain[0] and "root /var/www/certbot;" in plain[0]
+    assert "return 301 https://$host$request_uri;" in plain[0]
+    assert "proxy_pass" not in plain[0], "nothing is served over plain HTTP"
+
+    assert "ssl_certificate /etc/letsencrypt/live/${SALAAR_DOMAIN}/fullchain.pem;" in tls[0]
+    assert "ssl_certificate_key /etc/letsencrypt/live/${SALAAR_DOMAIN}/privkey.pem;" in tls[0]
+    assert "ssl_protocols TLSv1.2 TLSv1.3;" in tls[0]
+    assert "proxy_pass http://api:8000;" in tls[0]
+    assert "proxy_set_header X-Forwarded-Proto $scheme;" in tls[0]
+    assert "proxy_buffering off;" in tls[0], "answers must still stream"
+    assert "Strict-Transport-Security" in tls[0]
+
+
+def test_only_the_domain_is_substituted_into_the_nginx_template():
+    """nginx's image substitutes environment variables into templates; nginx's own `$host` etc. must survive."""
+    names = set(re.findall(r"\$\{(\w+)\}", PROD_NGINX.read_text()))
+    assert names == {"SALAAR_DOMAIN"}
+
+
+def test_production_compose_mounts_the_tls_template_and_certificates():
+    web = yaml.safe_load((DEPLOY / "docker-compose.prod.yml").read_text())["services"]["web"]
+    volumes = web["volumes"]
+    assert "./nginx/frontend.prod.conf.template:/etc/nginx/templates/default.conf.template:ro" in volumes
+    assert "/etc/letsencrypt:/etc/letsencrypt:ro" in volumes
+    assert "/var/www/certbot:/var/www/certbot:ro" in volumes
+    assert not any(v.endswith("/etc/nginx/conf.d/default.conf:ro") for v in volumes), \
+        "a mounted default.conf would hide the rendered template"
+    assert "SALAAR_DOMAIN" in str(web["environment"]["SALAAR_DOMAIN"])
+    assert {"80:80", "443:443"} <= set(web["ports"])
+
+
+def test_the_local_stack_keeps_plain_http():
+    local = yaml.safe_load((DEPLOY / "docker-compose.yml").read_text())["services"]["web"]
+    assert "./nginx/frontend.conf:/etc/nginx/conf.d/default.conf:ro" in local["volumes"]
+    assert "listen 443" not in (DEPLOY / "nginx" / "frontend.conf").read_text()
