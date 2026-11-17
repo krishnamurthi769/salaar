@@ -31,6 +31,7 @@ from apps.ops import metrics
 from apps.pipeline import composer
 from apps.pipeline.context import build_messages
 from apps.pipeline.intent import analyze
+from apps.pipeline.lookup import is_narrow_lookup
 from apps.pipeline.planner import DEPTHS, build_plan
 
 logger = logging.getLogger("salaar.pipeline")
@@ -310,6 +311,18 @@ class ChatPipeline:
             deliverables=intent.deliverables,
         )
 
+        # DEF-CC-041 (owner-approved 2026-11-17): a narrow question about an attached document ("What's my monthly
+        # rent?") gets the `lookup` answer shape, and (Part B) no specialists, as the router's
+        # `requires_agents=False` for DOCUMENT_QA already says. Never over a depth the founder chose, never
+        # without a document. The verification gate is untouched: this only changes what the model is asked for.
+        lookup = (route.category == TaskCategory.DOCUMENT_QA and bool(doc_attachments) and depth is None
+                  and is_narrow_lookup(guard.sanitized_text))
+        if lookup:
+            plan.depth = "lookup"
+            plan.max_tokens = DEPTHS["lookup"]["max_tokens"]
+            plan.agents = []   # Part B: the plan must not announce a specialist that will not run
+            plan.reason = "A narrow question about an attached document: answered from the document, no specialists."
+
         if has_images and route.provider == "unavailable":
             yield ("error", {
                 "code": "vision_unavailable",
@@ -484,7 +497,8 @@ class ChatPipeline:
         agent_summary = ""
         agent_run_id = None
         agent_tokens = 0
-        if self.agents_enabled and owner is not None:
+        # DEF-CC-041 Part B: a narrow document lookup runs no specialists (agent_status stays "skipped").
+        if self.agents_enabled and owner is not None and not lookup:
             orchestrator = self._orchestrator()
             try:
                 for event, data in orchestrator.run(

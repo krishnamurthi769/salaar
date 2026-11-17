@@ -59,6 +59,14 @@ DEPTHS = {
         "Go deep. Cover the reasoning, the numbers behind it, the assumptions you are "
         "making, and what would change the answer. Use headings, bullets, and one or two "
         "visual blocks. Someone should be able to defend this decision after reading it.")},
+    # DEF-CC-041: one fact from an attached document ("What's my monthly rent?"). Chosen by the pipeline, never
+    # over a depth the founder picked. It overrides the general template, which once turned a rent lookup into a
+    # report with a made-up total that the gate rightly blocked, leaving the founder with no answer at all.
+    "lookup": {"max_tokens": 400, "tier": None, "directive": (
+        "Answer only the question asked, from the attached document. Give the figure or fact exactly as the "
+        "document states it, and name the page. Do not add totals, estimates, advice, headings, visual blocks or "
+        "a 'Do this next' line unless the founder asked for them. If the document does not answer the question, "
+        "say so in one sentence and stop. This overrides the general structure rules above.")},
     # What could go wrong. The question people ask second.
     "risks": {"max_tokens": 2200, "tier": "strong", "directive": (
         "Focus only on what could go wrong: the three or four risks that would actually "
