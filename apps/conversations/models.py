@@ -9,6 +9,7 @@ from django.db import models
 import uuid
 
 from apps.core.models import TimeStampedModel
+from apps.core.owned import OwnedManager
 
 
 class Conversation(TimeStampedModel):
@@ -24,6 +25,9 @@ class Conversation(TimeStampedModel):
     pinned = models.BooleanField(default=False)
     folder = models.CharField(max_length=100, blank=True)
     archived_at = models.DateTimeField(null=True, blank=True)
+
+    #: DEF-001: endpoints read a conversation only through `objects.owned_by(user)`.
+    objects = OwnedManager("user")
 
     class Meta:
         db_table = "conversations_conversation"
@@ -139,6 +143,9 @@ class ConversationAttachment(TimeStampedModel):
     #: so a citation can point back to where in the file a claim came from. A list of
     #: Segment dicts (see apps/knowledge/segments.py). Empty for images and legacy rows.
     segments = models.JSONField(default=list, blank=True)
+
+    #: DEF-001: endpoints read an attachment only through `objects.owned_by(user)`.
+    objects = OwnedManager("user")
 
     class Meta:
         db_table = "conversations_attachment"

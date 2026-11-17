@@ -15,7 +15,8 @@ from apps.agents.orchestrator import AgentOrchestrator
 from apps.agents.serializers_agent import AgentSerializer
 from apps.agents.services import ensure_default_agents
 from apps.agents import memory as memory_service
-from apps.organisations.scoped import for_org, org_for
+from apps.core.owned import OwnerScopedView
+from apps.organisations.scoped import org_for
 
 
 class AgentStepSerializer(serializers.ModelSerializer):
@@ -111,19 +112,14 @@ class AgentRunSerializer(serializers.ModelSerializer):
                   "approvals", "created_at")
 
 
-class ApprovalListView(APIView):
-    """GET /v1/approvals — list pending or historical tool approvals for current organization."""
+class ApprovalListView(OwnerScopedView, APIView):
+    """GET /v1/approvals — the requester's own pending or historical tool approvals (DEF-001)."""
 
     permission_classes = [IsAuthenticated]
+    owned_model = ActionApproval
 
     def get(self, request):
-        org = org_for(request)
-        if org:
-            approvals = ActionApproval.objects.filter(
-                Q(run__organization=org) | Q(run__owner=request.user, run__organization__isnull=True)
-            )
-        else:
-            approvals = ActionApproval.objects.filter(run__owner=request.user)
+        approvals = self.owned_queryset()
 
         status_filter = request.query_params.get("status")
         if status_filter:
@@ -135,20 +131,15 @@ class ApprovalListView(APIView):
         })
 
 
-class ApprovalDecisionView(APIView):
-    """POST /v1/approvals/<uuid:pk>/decision — approve or reject an action approval with pause/resume lifecycle."""
+class ApprovalDecisionView(OwnerScopedView, APIView):
+    """POST /v1/approvals/<uuid:pk>/decision — approve or reject an action approval with pause/resume lifecycle.
+    Only the run's owner decides (DEF-001)."""
 
     permission_classes = [IsAuthenticated]
+    owned_model = ActionApproval
 
     def post(self, request, pk):
-        org = org_for(request)
-        if org:
-            approval = get_object_or_404(
-                ActionApproval,
-                Q(pk=pk) & (Q(run__organization=org) | Q(run__owner=request.user, run__organization__isnull=True)),
-            )
-        else:
-            approval = get_object_or_404(ActionApproval, pk=pk, run__owner=request.user)
+        approval = get_object_or_404(self.owned_queryset(), pk=pk)
 
         decision = str(request.data.get("decision", "")).strip().lower()
         if decision not in ("approved", "rejected"):
@@ -200,35 +191,22 @@ class ApprovalDecisionView(APIView):
         return Response(data)
 
 
-class RunDetailView(RetrieveAPIView):
-    """GET /v1/runs/{id} — the full trace: plan, steps, status, tokens."""
+class RunDetailView(OwnerScopedView, RetrieveAPIView):
+    """GET /v1/runs/{id} — the full trace: plan, steps, status, tokens. Owner only (DEF-001)."""
 
     permission_classes = [IsAuthenticated]
     serializer_class = AgentRunSerializer
-
-    def get_queryset(self):
-        org = org_for(self.request)
-        if org:
-            return AgentRun.objects.filter(
-                Q(organization=org) | Q(owner=self.request.user, organization__isnull=True)
-            )
-        return AgentRun.objects.filter(owner=self.request.user)
+    owned_model = AgentRun
 
 
-class RunResumeView(APIView):
-    """POST /v1/runs/{id}/resume — continue a run that did not finish."""
+class RunResumeView(OwnerScopedView, APIView):
+    """POST /v1/runs/{id}/resume — continue a run that did not finish. Owner only (DEF-001)."""
 
     permission_classes = [IsAuthenticated]
+    owned_model = AgentRun
 
     def post(self, request, pk):
-        org = org_for(request)
-        if org:
-            base = AgentRun.objects.filter(
-                Q(organization=org) | Q(owner=request.user, organization__isnull=True)
-            )
-        else:
-            base = AgentRun.objects.filter(owner=request.user)
-        run = base.filter(id=pk).first()
+        run = self.get_owned(pk)
         if run is None:
             return Response(
                 {"code": "not_found", "message": "No such run.", "retryable": False,
@@ -260,21 +238,14 @@ class RunResumeView(APIView):
         return Response({"resumed": True, **final})
 
 
-class RunCancelView(APIView):
-    """POST /v1/runs/{id}/cancel — cancel a running, interrupted, or waiting run."""
+class RunCancelView(OwnerScopedView, APIView):
+    """POST /v1/runs/{id}/cancel — cancel a running, interrupted, or waiting run. Owner only (DEF-001)."""
 
     permission_classes = [IsAuthenticated]
+    owned_model = AgentRun
 
     def post(self, request, pk):
-        org = org_for(request)
-        if org:
-            base = AgentRun.objects.filter(
-                Q(organization=org) | Q(owner=request.user, organization__isnull=True)
-            )
-        else:
-            base = AgentRun.objects.filter(owner=request.user)
-
-        run = base.filter(id=pk).first()
+        run = self.get_owned(pk)
         if run is None:
             return Response(
                 {"code": "not_found", "message": "No such run.", "retryable": False},
@@ -293,21 +264,15 @@ class RunCancelView(APIView):
         return Response({"run_id": str(run.id), "status": run.status, "cancelled": True})
 
 
-class RunReplayView(APIView):
-    """POST /v1/runs/{id}/replay — replay a run safely without duplicating completed side effects."""
+class RunReplayView(OwnerScopedView, APIView):
+    """POST /v1/runs/{id}/replay — replay a run safely without duplicating completed side effects.
+    Owner only (DEF-001)."""
 
     permission_classes = [IsAuthenticated]
+    owned_model = AgentRun
 
     def post(self, request, pk):
-        org = org_for(request)
-        if org:
-            base = AgentRun.objects.filter(
-                Q(organization=org) | Q(owner=request.user, organization__isnull=True)
-            )
-        else:
-            base = AgentRun.objects.filter(owner=request.user)
-
-        run = base.filter(id=pk).first()
+        run = self.get_owned(pk)
         if run is None:
             return Response(
                 {"code": "not_found", "message": "No such run.", "retryable": False},
@@ -462,20 +427,14 @@ class MemoryListView(APIView):
         return Response(MemorySerializer(entry).data, status=201)
 
 
-class MemoryDetailView(APIView):
-    """DELETE /v1/memories/{id} — Purge an explicit memory entry."""
+class MemoryDetailView(OwnerScopedView, APIView):
+    """DELETE /v1/memories/{id} — Purge an explicit memory entry. Only the person who stored it (DEF-001)."""
 
     permission_classes = [IsAuthenticated]
+    owned_model = MemoryEntry
 
     def delete(self, request, pk):
-        org = org_for(request)
-        base = MemoryEntry.objects.all()
-        if org:
-            base = base.filter(Q(organization=org) | Q(user=request.user))
-        else:
-            base = base.filter(user=request.user)
-
-        entry = base.filter(pk=pk).first()
+        entry = self.get_owned(pk)
         if entry is None:
             return Response({"code": "not_found", "message": "Memory entry not found."}, status=404)
 

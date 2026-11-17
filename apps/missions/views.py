@@ -7,8 +7,9 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.missions import engine
+from apps.core.owned import OwnerScopedView
 from apps.missions.models import Mission, MissionEvent
-from apps.organisations.scoped import for_org, org_for
+from apps.organisations.scoped import org_for
 
 
 def _payload(mission: Mission, *, full: bool = False) -> dict:
@@ -34,11 +35,14 @@ def _payload(mission: Mission, *, full: bool = False) -> dict:
     return body
 
 
-class MissionListCreateView(APIView):
+class MissionListCreateView(OwnerScopedView, APIView):
+    """DEF-001: a founder lists their own missions only, even inside a shared organisation."""
+
     permission_classes = [IsAuthenticated]
+    owned_model = Mission
 
     def get(self, request):
-        missions = for_org(Mission, org_for(request))[:50]
+        missions = self.owned_queryset()[:50]
         return Response({"missions": [_payload(m) for m in missions]})
 
     def post(self, request):
@@ -73,7 +77,7 @@ class MissionListCreateView(APIView):
         return Response(_payload(mission, full=True), status=status.HTTP_201_CREATED)
 
 
-class MissionRunView(APIView):
+class MissionRunView(OwnerScopedView, APIView):
     """Run the agents over the objective and store the result as a draft.
 
     This is the work. It ends in `awaiting_approval`, never in `completed` — the system
@@ -81,9 +85,10 @@ class MissionRunView(APIView):
     """
 
     permission_classes = [IsAuthenticated]
+    owned_model = Mission
 
     def post(self, request, mission_id):
-        mission = for_org(Mission, org_for(request)).filter(id=mission_id).first()
+        mission = self.get_owned(mission_id)
         if mission is None:
             return Response({"code": "not_found"}, status=status.HTTP_404_NOT_FOUND)
         if mission.status in {Mission.Status.COMPLETED, Mission.Status.AWAITING_APPROVAL}:
@@ -159,23 +164,25 @@ class MissionRunView(APIView):
         return Response(_payload(mission, full=True))
 
 
-class MissionDetailView(APIView):
+class MissionDetailView(OwnerScopedView, APIView):
     permission_classes = [IsAuthenticated]
+    owned_model = Mission
 
     def get(self, request, mission_id):
-        mission = for_org(Mission, org_for(request)).filter(id=mission_id).first()
+        mission = self.get_owned(mission_id)
         if mission is None:
             return Response({"code": "not_found"}, status=status.HTTP_404_NOT_FOUND)
         return Response(_payload(mission, full=True))
 
 
-class MissionDraftView(APIView):
+class MissionDraftView(OwnerScopedView, APIView):
     """Store a draft and stop for approval. The system never finalises its own work."""
 
     permission_classes = [IsAuthenticated]
+    owned_model = Mission
 
     def post(self, request, mission_id):
-        mission = for_org(Mission, org_for(request)).filter(id=mission_id).first()
+        mission = self.get_owned(mission_id)
         if mission is None:
             return Response({"code": "not_found"}, status=status.HTTP_404_NOT_FOUND)
 
@@ -188,11 +195,12 @@ class MissionDraftView(APIView):
         return Response(_payload(mission, full=True))
 
 
-class MissionApproveView(APIView):
+class MissionApproveView(OwnerScopedView, APIView):
     permission_classes = [IsAuthenticated]
+    owned_model = Mission
 
     def post(self, request, mission_id):
-        mission = for_org(Mission, org_for(request)).filter(id=mission_id).first()
+        mission = self.get_owned(mission_id)
         if mission is None:
             return Response({"code": "not_found"}, status=status.HTTP_404_NOT_FOUND)
         try:
@@ -206,11 +214,12 @@ class MissionApproveView(APIView):
         return Response(_payload(mission, full=True))
 
 
-class MissionRejectView(APIView):
+class MissionRejectView(OwnerScopedView, APIView):
     permission_classes = [IsAuthenticated]
+    owned_model = Mission
 
     def post(self, request, mission_id):
-        mission = for_org(Mission, org_for(request)).filter(id=mission_id).first()
+        mission = self.get_owned(mission_id)
         if mission is None:
             return Response({"code": "not_found"}, status=status.HTTP_404_NOT_FOUND)
         try:
@@ -224,15 +233,16 @@ class MissionRejectView(APIView):
         return Response(_payload(mission, full=True))
 
 
-class MissionDocumentView(APIView):
+class MissionDocumentView(OwnerScopedView, APIView):
     """The approved document, as a PDF. A draft cannot be downloaded as final."""
 
     permission_classes = [IsAuthenticated]
+    owned_model = Mission
 
     def get(self, request, mission_id):
         from django.http import HttpResponse
 
-        mission = for_org(Mission, org_for(request)).filter(id=mission_id).first()
+        mission = self.get_owned(mission_id)
         if mission is None:
             return Response({"code": "not_found"}, status=status.HTTP_404_NOT_FOUND)
         if mission.status != Mission.Status.COMPLETED:

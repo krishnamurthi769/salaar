@@ -7,6 +7,7 @@ from django.conf import settings
 from django.db import models
 
 from apps.core.models import TimeStampedModel
+from apps.core.owned import OwnedManager
 
 # A run is finished only when it is done, has definitively failed, or was cancelled.
 # `retry` and `interrupted` are deliberately NOT terminal: they are resumable.
@@ -50,6 +51,9 @@ class AgentRun(TimeStampedModel):
     #: The language the answer was written in, e.g. "te-IN". Recorded because "we answer in
     #: Indian languages" is a claim that should be countable, not asserted.
     language = models.CharField(max_length=12, blank=True, default="")
+
+    #: DEF-001: endpoints read a run only through `objects.owned_by(user)`.
+    objects = OwnedManager("owner")
 
     class Meta:
         db_table = "agents_run"
@@ -126,6 +130,9 @@ class ActionApproval(TimeStampedModel):
     decision_reason = models.CharField(max_length=300, blank=True)
     decided_at = models.DateTimeField(null=True, blank=True)
 
+    #: DEF-001: endpoints read an approval only through `objects.owned_by(user)`.
+    objects = OwnedManager("run__owner")
+
     class Meta:
         db_table = "agents_action_approval"
         ordering = ("-created_at",)
@@ -175,6 +182,9 @@ class MemoryEntry(TimeStampedModel):
     source_ref = models.CharField(max_length=255, blank=True)
     confidence = models.FloatField(default=1.0)
     expires_at = models.DateTimeField(null=True, blank=True)
+
+    #: DEF-001: endpoints read a memory only through `objects.owned_by(user)`.
+    objects = OwnedManager("user")
 
     class Meta:
         db_table = "agents_memory"

@@ -14,7 +14,9 @@ Two ways out:
 from __future__ import annotations
 
 import logging
+from datetime import timedelta
 
+from django.conf import settings
 from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework import status
@@ -23,6 +25,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.conversations.models import Conversation, ConversationShare
+from apps.core.owned import OwnerScopedView
 
 logger = logging.getLogger("salaar.share")
 
@@ -31,7 +34,21 @@ MAX_MESSAGES = 200
 
 
 def _owned_conversation(request, pk) -> Conversation | None:
-    return Conversation.objects.filter(pk=pk, user=request.user).first()
+    return Conversation.objects.owned_by(request.user).filter(pk=pk).first()
+
+
+def _expiry_days(raw) -> int | None:
+    """The link's life in days: the default when not given, a whole number from 1 to the maximum when given, and
+    None (refused) for anything else. A request over the maximum is refused, never clipped (DEF-001 v0.3 §10.2)."""
+    if raw is None or raw == "":
+        return int(settings.SHARE_LINK_TTL_DAYS)
+    if isinstance(raw, (bool, float)):
+        return None
+    try:
+        days = int(str(raw).strip())
+    except ValueError:
+        return None
+    return days if 1 <= days <= int(settings.SHARE_LINK_MAX_TTL_DAYS) else None
 
 
 def transcript_markdown(conversation: Conversation) -> str:
@@ -55,7 +72,7 @@ def transcript_markdown(conversation: Conversation) -> str:
     return "\n\n".join(parts)
 
 
-class ConversationExportView(APIView):
+class ConversationExportView(OwnerScopedView, APIView):
     """POST /v1/conversations/{id}/export — the whole thread as a PDF."""
 
     permission_classes = [IsAuthenticated]
@@ -135,10 +152,13 @@ class ConversationExportView(APIView):
         return response
 
 
-class ConversationShareView(APIView):
-    """POST to create a read-only link, GET to list the live ones, DELETE to revoke."""
+class ConversationShareView(OwnerScopedView, APIView):
+    """POST to create a read-only link, GET to list them, DELETE to revoke. Owner only (DEF-001).
+
+    A link expires: `expires_in_days` from 1 to SHARE_LINK_MAX_TTL_DAYS, default SHARE_LINK_TTL_DAYS."""
 
     permission_classes = [IsAuthenticated]
+    owned_model = Conversation
 
     def get(self, request, pk):
         conversation = _owned_conversation(request, pk)
@@ -147,6 +167,7 @@ class ConversationShareView(APIView):
         return Response({"shares": [
             {"token": s.token, "label": s.label, "url": f"/s/{s.token}",
              "created_at": s.created_at.isoformat(), "views": s.view_count,
+             "expires_at": s.expires_at.isoformat() if s.expires_at else None,
              "live": s.is_live}
             for s in conversation.shares.all()[:20]
         ]})
@@ -163,10 +184,19 @@ class ConversationShareView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        days = _expiry_days(request.data.get("expires_in_days"))
+        if days is None:
+            return Response(
+                {"code": "invalid_expiry",
+                 "message": f"A link can last from 1 to {settings.SHARE_LINK_MAX_TTL_DAYS} days."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         share = ConversationShare.objects.create(
             conversation=conversation,
             token=ConversationShare.new_token(),
             label=(request.data.get("label") or "").strip()[:120],
+            expires_at=timezone.now() + timedelta(days=days),
         )
         logger.info("conversation shared", extra={
             "event": "conversation_shared", "conversation_id": str(conversation.id),
@@ -174,7 +204,7 @@ class ConversationShareView(APIView):
         })
         return Response(
             {"token": share.token, "url": f"/s/{share.token}",
-             "created_at": share.created_at.isoformat()},
+             "created_at": share.created_at.isoformat(), "expires_at": share.expires_at.isoformat()},
             status=status.HTTP_201_CREATED,
         )
 

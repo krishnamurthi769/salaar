@@ -7,7 +7,7 @@ import mimetypes
 from pathlib import Path
 
 from django.core.files.base import ContentFile
-from django.db.models import Count, Q
+from django.db.models import Count
 from django.http import Http404, HttpResponse
 from rest_framework import status
 from rest_framework.generics import ListAPIView, RetrieveDestroyAPIView, RetrieveUpdateDestroyAPIView
@@ -17,6 +17,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.conversations.models import Conversation, ConversationAttachment
+from apps.core.owned import OwnerScopedView
 from apps.conversations.serializers import (
     ConversationAttachmentSerializer,
     ConversationDetailSerializer,
@@ -32,22 +33,18 @@ from apps.knowledge.segments import extract_segments
 from apps.organisations.scoped import org_for
 
 
-class ConversationListView(ListAPIView):
-    """GET /v1/conversations — the sidebar: searchable, pinned first, newest next."""
+class ConversationListView(OwnerScopedView, ListAPIView):
+    """GET /v1/conversations — the sidebar: searchable, pinned first, newest next.
+
+    DEF-001: the requester's own conversations only, even inside a shared organisation."""
 
     permission_classes = [IsAuthenticated]
     serializer_class = ConversationSerializer
+    owned_model = Conversation
 
     def get_queryset(self):
-        org = org_for(self.request)
-        if org:
-            base = Conversation.objects.filter(
-                Q(organization=org) | Q(user=self.request.user, organization__isnull=True)
-            )
-        else:
-            base = Conversation.objects.filter(user=self.request.user)
         queryset = (
-            base.annotate(message_count=Count("messages"))
+            self.owned_queryset().annotate(message_count=Count("messages"))
             .order_by("-pinned", "-updated_at")
         )
         search = self.request.query_params.get("q")
@@ -59,10 +56,11 @@ class ConversationListView(ListAPIView):
         return queryset
 
 
-class ConversationDetailView(RetrieveUpdateDestroyAPIView):
+class ConversationDetailView(OwnerScopedView, RetrieveUpdateDestroyAPIView):
     """GET /v1/conversations/{id} — full transcript. PATCH — rename/pin. DELETE — remove."""
 
     permission_classes = [IsAuthenticated]
+    owned_model = Conversation
 
     def get_serializer_class(self):
         if self.request.method in ("PUT", "PATCH"):
@@ -70,15 +68,8 @@ class ConversationDetailView(RetrieveUpdateDestroyAPIView):
         return ConversationDetailSerializer
 
     def get_queryset(self):
-        org = org_for(self.request)
-        if org:
-            base = Conversation.objects.filter(
-                Q(organization=org) | Q(user=self.request.user, organization__isnull=True)
-            )
-        else:
-            base = Conversation.objects.filter(user=self.request.user)
         return (
-            base.annotate(message_count=Count("messages"))
+            self.owned_queryset().annotate(message_count=Count("messages"))
             .prefetch_related("messages")
         )
 
@@ -103,11 +94,12 @@ def _make_thumbnail(image_bytes: bytes, max_dim: int = 160) -> tuple[str, int, i
         return "", 0, 0
 
 
-class ConversationAttachmentUploadView(APIView):
-    """POST /v1/attachments — upload a file or image for conversation context."""
+class ConversationAttachmentUploadView(OwnerScopedView, APIView):
+    """POST /v1/attachments — upload a file or image for conversation context. Creates the requester's own row."""
 
     permission_classes = [IsAuthenticated]
     parser_classes = [MultiPartParser, FormParser]
+    owned_model = ConversationAttachment
 
     IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
 
@@ -210,35 +202,22 @@ class ConversationAttachmentUploadView(APIView):
         )
 
 
-class ConversationAttachmentDetailView(RetrieveDestroyAPIView):
-    """GET / DELETE /v1/attachments/{id}."""
+class ConversationAttachmentDetailView(OwnerScopedView, RetrieveDestroyAPIView):
+    """GET / DELETE /v1/attachments/{id}. DEF-001: the requester's own attachments only."""
 
     permission_classes = [IsAuthenticated]
     serializer_class = ConversationAttachmentSerializer
-
-    def get_queryset(self):
-        org = org_for(self.request)
-        if org:
-            return ConversationAttachment.objects.filter(
-                Q(organization=org) | Q(user=self.request.user, organization__isnull=True)
-            )
-        return ConversationAttachment.objects.filter(user=self.request.user)
+    owned_model = ConversationAttachment
 
 
-class ConversationAttachmentFileView(APIView):
-    """GET /v1/attachments/{id}/file — download raw attachment binary securely."""
+class ConversationAttachmentFileView(OwnerScopedView, APIView):
+    """GET /v1/attachments/{id}/file — download raw attachment binary securely. DEF-001: own files only."""
 
     permission_classes = [IsAuthenticated]
+    owned_model = ConversationAttachment
 
     def get(self, request, pk):
-        org = org_for(request)
-        qs = ConversationAttachment.objects.filter(pk=pk)
-        if org:
-            qs = qs.filter(Q(organization=org) | Q(user=request.user, organization__isnull=True))
-        else:
-            qs = qs.filter(user=request.user)
-
-        attachment = qs.first()
+        attachment = self.get_owned(pk)
         if not attachment or not attachment.file:
             raise Http404("Attachment not found or access denied.")
 
@@ -247,28 +226,23 @@ class ConversationAttachmentFileView(APIView):
         return response
 
 
-class ConversationAgentActivityView(APIView):
+class ConversationAgentActivityView(OwnerScopedView, APIView):
     """GET /v1/conversations/{id}/agent-activity — the tools that ACTUALLY ran for each
     message, so the agent panel can be restored truthfully on reload. Only recorded tool
     calls are returned, scoped to the owner; raw arguments are never exposed."""
 
     permission_classes = [IsAuthenticated]
+    owned_model = Conversation
 
     def get(self, request, pk):
-        org = org_for(request)
-        qs = Conversation.objects.filter(pk=pk)
-        if org:
-            qs = qs.filter(Q(organization=org) | Q(user=request.user, organization__isnull=True))
-        else:
-            qs = qs.filter(user=request.user)
-        conversation = qs.first()
+        conversation = self.get_owned(pk)
         if conversation is None:
             raise Http404("Conversation not found or access denied.")
 
         from apps.agents.models import AgentRun
 
         runs = (
-            AgentRun.objects.filter(message__conversation=conversation, owner=request.user)
+            AgentRun.objects.owned_by(request.user).filter(message__conversation=conversation)
             .prefetch_related("tool_calls")
         )
         activity = []

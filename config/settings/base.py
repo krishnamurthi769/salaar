@@ -399,6 +399,10 @@ RAZORPAY_WEBHOOK_SECRET = env("RAZORPAY_WEBHOOK_SECRET", default="")
 
 # --- Phase 6: conversation persistence ------------------------------------
 PERSIST_CONVERSATIONS = env.bool("PERSIST_CONVERSATIONS", default=True)
+# DEF-001 (SIGN-17): a read-only share link expires. The owner may choose 1 to SHARE_LINK_MAX_TTL_DAYS days; a request
+# over the maximum is refused, never clipped.
+SHARE_LINK_TTL_DAYS = 30
+SHARE_LINK_MAX_TTL_DAYS = 90
 
 # --- Phase 6: the frontend is a separate origin ---------------------------
 CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=["http://localhost:3000"])

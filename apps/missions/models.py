@@ -25,6 +25,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 
+from apps.core.owned import OwnedManager
 from apps.missions.evidence import EvidenceTier
 
 
@@ -78,6 +79,9 @@ class Mission(models.Model):
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    #: DEF-001: endpoints read a mission only through `objects.owned_by(user)`.
+    objects = OwnedManager("owner")
 
     class Meta:
         db_table = "missions_mission"
