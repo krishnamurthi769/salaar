@@ -67,11 +67,6 @@ services:
       - backups:/backups
     entrypoint: ["/bin/sh", "/scripts/backup-loop.sh"]
 
-volumes:
-  db-data:
-  redis-data:
-  backups:
-
   worker:
     build:
       context: ..
@@ -102,3 +97,8 @@ volumes:
         condition: service_healthy
     # A single beat instance, always: two schedulers mean every job runs twice.
     command: ["celery", "-A", "config", "beat", "-l", "info"]
+
+volumes:
+  db-data:
+  redis-data:
+  backups:

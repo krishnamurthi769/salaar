@@ -158,3 +158,18 @@ def test_the_secret_template_holds_no_real_secrets():
     assert "REPLACE_ME" in text
     assert not re.search(r"[A-Za-z0-9]{32,}", text.replace("REPLACE_ME", "")), \
         "the secret template must not contain anything that looks like a real key"
+
+
+def test_production_runs_the_celery_worker_and_beat_as_services():
+    """DEPLOY-01: `worker` and `beat` once sat under the top-level `volumes:` key, so document processing and
+    scheduled jobs never ran. They are services, and `volumes:` holds only named volumes."""
+    prod = yaml.safe_load((DEPLOY / "docker-compose.prod.yml").read_text())
+    services = prod["services"]
+    assert {"worker", "beat"} <= set(services)
+    assert "worker" in str(services["worker"]["command"])
+    assert "beat" in str(services["beat"]["command"])
+    for name in ("worker", "beat"):
+        assert services[name]["environment"]["DJANGO_SETTINGS_MODULE"] == "config.settings.prod", name
+        assert "env_file" in services[name], name
+    for name, volume in (prod.get("volumes") or {}).items():
+        assert volume is None or not {"build", "image", "command"} & set(volume), f"volumes: holds a service: {name}"
