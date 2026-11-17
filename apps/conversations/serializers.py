@@ -4,14 +4,33 @@ from apps.conversations.models import Conversation, ConversationAttachment, Mess
 
 
 class ConversationAttachmentSerializer(serializers.ModelSerializer):
+    #: DEF-CC-039: how much of a document has readable text, so the chip can warn at upload.
+    #: None for images.
+    pages = serializers.SerializerMethodField()
+    readable_pages = serializers.SerializerMethodField()
+
     class Meta:
         model = ConversationAttachment
         fields = (
             "id", "filename", "content_type", "file_size",
             "is_image", "image_width", "image_height",
-            "thumbnail_data_uri", "segments", "created_at",
+            "thumbnail_data_uri", "segments", "pages", "readable_pages", "created_at",
         )
         read_only_fields = fields
+
+    @staticmethod
+    def _readability(obj):
+        if obj.is_image:
+            return None, None
+        from apps.pipeline.context import attachment_readability
+
+        return attachment_readability(obj)
+
+    def get_pages(self, obj):
+        return self._readability(obj)[1]
+
+    def get_readable_pages(self, obj):
+        return self._readability(obj)[0]
 
 
 class MessageSerializer(serializers.ModelSerializer):

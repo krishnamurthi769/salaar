@@ -5,6 +5,8 @@ citation, and the system prompt is explicit that they cannot change instructions
 """
 from __future__ import annotations
 
+import re
+
 from apps.guardrails.domain import SYSTEM_PROMPT
 from apps.knowledge.retrieval import Evidence
 from apps.llm.types import ChatMessage
@@ -16,6 +18,44 @@ NO_EVIDENCE_NOTE = (
     "Do NOT mention sources, documents or where the answer came from. The interface tells "
     "the reader what the answer is based on; saying it again in the prose makes every "
     "reply start with the same bold apology."
+)
+
+#: DEF-CC-039: the stored text of a page with no text layer (`segments.Extraction.text`).
+_NO_TEXT_MARK = re.compile(r"\[page \d+\]\s*\[no extractable text\]")
+
+
+def attachment_readability(attachment) -> tuple[int, int]:
+    """(readable parts, parts) of a document attachment, judged as retrieval judges it.
+
+    A part is a segment (a PDF page, a sheet, a section). One with fewer than three characters
+    of text is unreadable: a scanned page, since chat uploads run no OCR. A legacy row with no
+    segments counts as one part, readable if its text is more than the no-text markers.
+    """
+    segments = getattr(attachment, "segments", None) or []
+    if segments:
+        readable = sum(1 for seg in segments if len((seg.get("text") or "").strip()) >= 3)
+        return readable, len(segments)
+    text = _NO_TEXT_MARK.sub("", getattr(attachment, "extracted_text", "") or "").strip()
+    return (1 if len(text) >= 3 else 0), 1
+
+
+def unreadable_note(filenames: list[str]) -> str:
+    """DEF-CC-039: what the model is told about attached files it cannot see."""
+    names = ", ".join(f"'{name}'" for name in filenames)
+    one = len(filenames) == 1
+    return (
+        f"The founder attached {names}, but {'it' if one else 'they'} could not be read: "
+        f"{'it has' if one else 'they have'} no readable text (a scan or pictures of pages), "
+        "and SALAAR cannot read scans yet. If the question is about "
+        f"{'this file' if one else 'these files'}, say plainly that it could not be read and ask for the "
+        "original document or the text. Never say that no document was provided."
+    )
+
+
+#: DEF-CC-039: with an unreadable file attached, "do not mention documents" would hide it.
+UNREADABLE_CONTEXT_NOTE = (
+    "No readable company documents for this question.\n"
+    "Answer what you can from your own general knowledge, and do not invent a source."
 )
 
 #: The distinction the old prompt got wrong. Grounding means attributing claims correctly;
@@ -82,12 +122,18 @@ def _recent_turns(history: list[dict] | None) -> list[ChatMessage]:
 def build_messages(*, question: str, evidence: list[Evidence],
                    agent_summary: str = "", history: list[dict] | None = None,
                    directive: str = "", language: str = "",
-                   image_parts: list[dict] | None = None) -> list[ChatMessage]:
+                   image_parts: list[dict] | None = None,
+                   unreadable: list[str] | None = None) -> list[ChatMessage]:
+    # DEF-CC-039: with an unreadable file attached, the no-evidence note ("do not mention
+    # documents") would hide it, so the model is told about the file instead.
+    context = build_context_block(evidence) if (evidence or not unreadable) else UNREADABLE_CONTEXT_NOTE
     system = (
         f"{SYSTEM_PROMPT}\n\n"
         f"{GROUNDING_RULES}\n\n"
-        f"--- COMPANY CONTEXT ---\n{build_context_block(evidence)}"
+        f"--- COMPANY CONTEXT ---\n{context}"
     )
+    if unreadable:
+        system += f"\n\n--- ATTACHED FILES THAT COULD NOT BE READ ---\n{unreadable_note(unreadable)}"
     if agent_summary:
         deliverable_guidance = ""
         if "[PRESENTATION ARTIFACT STAGED]" in agent_summary:

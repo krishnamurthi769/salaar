@@ -216,6 +216,37 @@ class ChatPipeline:
             yield ("lifecycle", {"stage": "PROCESSING_ATTACHMENTS", "status": "completed", "execution_id": exec_id,
                                  "message": f"Verified {len(effective_attachments)} attachment(s) ({image_count} visual)"})
 
+        # DEF-CC-039: a document with no readable text (a scan: chat uploads run no OCR) used to be
+        # dropped silently, and a paid answer said no document had been provided. Name it instead.
+        from apps.pipeline.context import attachment_readability
+        unreadable_files = [a.filename for a in doc_attachments if attachment_readability(a)[0] == 0]
+        if attachments and doc_attachments and not has_images and len(unreadable_files) == len(doc_attachments):
+            # Nothing attached to this message can be read: stop before any model call, with no charge.
+            names = ", ".join(f"'{name}'" for name in unreadable_files)
+            one = len(unreadable_files) == 1
+            message = (
+                f"I can't read {names}: {'it has' if one else 'they have'} no text in "
+                f"{'it' if one else 'them'} (a scan or pictures of pages), and SALAAR can't read scans yet. "
+                "Upload the original document (Word, Excel, or a PDF saved from it), or paste the text."
+            )
+            logger.info("document unreadable", extra={"event": "document_unreadable",
+                                                      "files": len(unreadable_files)})
+            metrics.record_event("document_unreadable")
+            yield ("error", {"code": "document_unreadable", "message": message, "retryable": False,
+                             "files": unreadable_files, "execution_id": exec_id})
+            self._persist_assistant(conversation, message)
+            yield ("done", {"status": "unreadable", "execution_id": exec_id})
+            return
+        if unreadable_files:
+            names = ", ".join(f"'{name}'" for name in unreadable_files)
+            it = "it" if len(unreadable_files) == 1 else "them"
+            yield ("warning", {
+                "code": "document_unreadable",
+                "message": f"Could not read {names}: no text in {it} (a scan or pictures of pages). "
+                           f"This answer does not use {it}.",
+                "files": unreadable_files,
+            })
+
         # If the previous assistant turn was a clarification, this message is the answer
         # to it. Asking again would loop.
         answered_clarification = bool(prior_turns) and prior_turns[-1].get("role") == "assistant"
@@ -689,6 +720,7 @@ class ChatPipeline:
             language=language_directive,
             agent_summary=agent_summary,
             image_parts=send_image_parts,
+            unreadable=unreadable_files,
         )
         effective_max_tokens = min(plan.max_tokens, budget.remaining)
 
@@ -922,6 +954,7 @@ class ChatPipeline:
                 "provenance": {
                     "evidence": len(evidence),
                     "basis": "documents" if evidence else "general knowledge",
+                    "unreadable": unreadable_files,
                 },
                 "duration_ms": round((time.monotonic() - started) * 1000, 2),
                 "violations_count": violations_count,
@@ -990,6 +1023,7 @@ class ChatPipeline:
             "provenance": {
                 "evidence": len(evidence),
                 "basis": "documents" if evidence else "general knowledge",
+                "unreadable": unreadable_files,
             },
             "duration_ms": round((time.monotonic() - started) * 1000, 2),
             "verified": True,

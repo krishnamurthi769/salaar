@@ -740,14 +740,29 @@ function noteOnAnswer(article, text) {
   bubble(article).appendChild(line);
 }
 
+/**
+ * DEF-CC-039: what an answer rests on, in three cases: passages from the founder's documents,
+ * a file that could not be read (no text in it), or general knowledge because nothing matched.
+ */
+function basisLine(provenance) {
+  const unreadable = provenance.unreadable ?? [];
+  const names = unreadable.map((name) => `"${name}"`).join(", ");
+  const couldNot = unreadable.length
+    ? `Could not read ${names}: no text in ${unreadable.length === 1 ? "it" : "them"} (a scan or pictures of pages).`
+    : "";
+  if (provenance.evidence) {
+    const based = `Based on ${provenance.evidence} passage${provenance.evidence === 1 ? "" : "s"} from your documents.`;
+    return couldNot ? `${based} ${couldNot}` : based;
+  }
+  return couldNot || "Answered from general knowledge — none of your documents matched.";
+}
+
 /** One quiet line under the answer: what it was based on. */
 function renderBasis(article, provenance) {
   if (!bubble(article).querySelector(".basis")) return;
   const line = document.createElement("p");
   line.className = "basis";
-  line.textContent = provenance.evidence
-    ? `Based on ${provenance.evidence} passage${provenance.evidence === 1 ? "" : "s"} from your documents.`
-    : "Answered from general knowledge — none of your documents matched.";
+  line.textContent = basisLine(provenance);
   bubble(article).appendChild(line);
 }
 
@@ -970,6 +985,17 @@ function readyAttachmentIds() {
     .map((a) => a.attachmentId);
 }
 
+/** DEF-CC-039: the chip's second line. A document with no readable text says so at upload. */
+function attachmentMeta(a) {
+  if (a.status === "uploading") return "reading…";
+  if (a.status === "error") return a.error || "couldn't read";
+  if (a.pages && a.readablePages === 0) return "no readable text: scans can't be read yet";
+  if (a.pages && a.readablePages < a.pages) {
+    return `${a.pages - a.readablePages} of ${a.pages} parts have no readable text`;
+  }
+  return humanSize(a.size);
+}
+
 /** One authoritative render of the composer's attachment row from state. */
 function renderAttachments() {
   if (!els.attachments) return;
@@ -978,9 +1004,7 @@ function renderAttachments() {
     ? `<span class="attachment-meta attachments-note" style="flex-basis: 100%">Attached to this message only. To keep a file, add it in Documents.</span>`
     : "";
   els.attachments.innerHTML = note + state.attachments.map((a) => {
-    const meta = a.status === "uploading" ? "reading…"
-      : a.status === "error" ? (a.error || "couldn't read")
-      : humanSize(a.size);
+    const meta = attachmentMeta(a);
     const face = a.thumb
       ? `<img class="attachment-thumb" src="${a.thumb}" alt="">`
       : `<span class="attachment-mark" aria-hidden="true">
@@ -1054,7 +1078,14 @@ async function uploadOne(entry) {
     entry.isImage = Boolean(data.is_image);
     entry.thumb = data.thumbnail_data_uri || "";
     if (data.file_size != null) entry.size = data.file_size;
+    entry.pages = data.pages ?? null;
+    entry.readablePages = data.readable_pages ?? null;
     entry.status = "ready";
+    if (entry.pages && entry.readablePages === 0) {
+      // DEF-CC-039 (accept with a warning): keep the file, say now what a question about it will do.
+      toast(`"${entry.name}" has no readable text: it is pictures of pages, and SALAAR can't read scans yet. `
+        + "A question about it alone will stop without any charge. Upload the original document instead.", "error");
+    }
   } catch (error) {
     entry.status = "error";
     if (error?.code === "unsupported_document" || error?.code === "invalid_image") {
