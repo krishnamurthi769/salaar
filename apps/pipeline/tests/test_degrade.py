@@ -47,4 +47,6 @@ class BrokenEmbedder(TestCase):
             with self.assertRaises(ProviderUnavailable) as ctx:
                 get_embedder()
         self.assertIn("sarvam", str(ctx.exception))
-        self.assertIn("EMBEDDING_PROVIDER=fake", str(ctx.exception))
+        # PROD-EMBED-01: the advice names a real embeddings provider, never the fake one.
+        self.assertIn("OPENAI_API_KEY", str(ctx.exception))
+        self.assertNotIn("EMBEDDING_PROVIDER=fake", str(ctx.exception))

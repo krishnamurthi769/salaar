@@ -19,6 +19,9 @@ PROD_ENV = {
     "RAZORPAY_KEY_SECRET": "secret",
     "RAZORPAY_WEBHOOK_SECRET": "whsec",
     "REDIS_URL": "redis://localhost:6379/0",
+    # PROD-EMBED-01: production refuses the fake embedder.
+    "EMBEDDING_PROVIDER": "openai",
+    "OPENAI_API_KEY": "synthetic-embeddings-key",
 }
 
 

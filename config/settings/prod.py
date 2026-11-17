@@ -34,6 +34,22 @@ if not any(
         "At least one real LLM provider (Sarvam, OpenAI or Anthropic) must have an API key."
     )
 
+# PROD-EMBED-01: Knowledge Base search on fake vectors finds nothing, silently, with every
+# health check green. Production takes only a real embeddings provider with its own key.
+# Sarvam and Anthropic serve chat but no embeddings (apps.knowledge.embeddings.NO_EMBEDDINGS_API).
+# OPENAI_VISION_API_KEY is never an embeddings key.
+_NO_EMBEDDINGS_API = {"sarvam", "anthropic"}
+_embedding_config = LLM_PROVIDERS.get(EMBEDDING_PROVIDER) or {}  # noqa: F405
+if (
+    EMBEDDING_PROVIDER in _NO_EMBEDDINGS_API  # noqa: F405
+    or _embedding_config.get("kind", EMBEDDING_PROVIDER) == "fake"  # noqa: F405
+    or not str(_embedding_config.get("api_key") or "").strip()
+):
+    raise ImproperlyConfigured(
+        f"EMBEDDING_PROVIDER is {EMBEDDING_PROVIDER!r}. Production needs a real embeddings "  # noqa: F405
+        "provider with its API key: EMBEDDING_PROVIDER=openai and an embeddings-only OPENAI_API_KEY."
+    )
+
 # Money must not move through a development gateway, and a webhook we cannot
 # verify is a webhook we must not trust.
 if PAYMENT_GATEWAY == "razorpay":  # noqa: F405

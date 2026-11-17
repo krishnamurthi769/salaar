@@ -5,6 +5,15 @@ from django.core.management import call_command
 from apps.ops import preflight
 
 
+@pytest.fixture(autouse=True)
+def real_embedder(settings):
+    """PROD-EMBED-01: a healthy deployment embeds with a real provider. A synthetic key; nothing calls out."""
+    settings.EMBEDDING_PROVIDER = "openai"
+    settings.LLM_PROVIDERS = {**settings.LLM_PROVIDERS,
+                              "openai": {**settings.LLM_PROVIDERS.get("openai", {}),
+                                         "api_key": "synthetic-embeddings-key"}}
+
+
 def test_every_check_passes_in_a_healthy_environment(db):
     results = preflight.run_checks()
     failed = [r for r in results if not r.ok]

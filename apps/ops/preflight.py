@@ -115,10 +115,16 @@ def _check_embedder() -> Check:
     from apps.knowledge.embeddings import NO_EMBEDDINGS_API, get_embedder
 
     provider = settings.EMBEDDING_PROVIDER
+    real = "set EMBEDDING_PROVIDER=openai and an embeddings-only OPENAI_API_KEY"
     if provider in NO_EMBEDDINGS_API:
         return Check("embedding provider usable", False,
-                     f"'{provider}' serves chat but has no embeddings endpoint — "
-                     f"set EMBEDDING_PROVIDER=fake")
+                     f"'{provider}' serves chat but has no embeddings endpoint — {real}")
+    # PROD-EMBED-01: outside development, fake vectors are a silent outage of search, not a fallback.
+    config = settings.LLM_PROVIDERS.get(provider) or {}
+    uses_fake = provider == "fake" or not str(config.get("api_key") or "").strip()
+    if uses_fake and not settings.DEBUG:
+        return Check("embedding provider usable", False,
+                     f"'{provider}' would run search on the fake embedder — {real}")
     try:
         get_embedder()
     except Exception as exc:  # noqa: BLE001 - any failure here breaks search and upload

@@ -1,6 +1,8 @@
 """Inspect and resume agent runs."""
 from __future__ import annotations
 
+import logging
+
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from rest_framework import serializers, status
@@ -17,6 +19,8 @@ from apps.agents.services import ensure_default_agents
 from apps.agents import memory as memory_service
 from apps.core.owned import OwnerScopedView
 from apps.organisations.scoped import org_for
+
+logger = logging.getLogger("salaar.agents")
 
 
 class AgentStepSerializer(serializers.ModelSerializer):

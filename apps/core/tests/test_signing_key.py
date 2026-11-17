@@ -32,6 +32,9 @@ PRODUCTION = {
     "RAZORPAY_KEY_ID": "rzp_test",
     "RAZORPAY_KEY_SECRET": "synthetic",
     "RAZORPAY_WEBHOOK_SECRET": "synthetic",
+    # PROD-EMBED-01: production refuses the fake embedder.
+    "EMBEDDING_PROVIDER": "openai",
+    "OPENAI_API_KEY": "synthetic-embeddings-key",
 }
 
 

@@ -131,8 +131,8 @@ def get_embedder() -> EmbeddingProvider:
     if provider in NO_EMBEDDINGS_API:
         raise ProviderUnavailable(
             f"'{provider}' has no embeddings endpoint, so it cannot be used for retrieval. "
-            f"Set EMBEDDING_PROVIDER=fake to use the local embedder, or point it at a "
-            f"provider that does serve embeddings."
+            f"Point EMBEDDING_PROVIDER at a provider that serves embeddings: openai, with an "
+            f"embeddings-only OPENAI_API_KEY."
         )
     config = settings.LLM_PROVIDERS.get(provider, {})
     if provider == "fake" or not config.get("api_key"):
