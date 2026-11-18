@@ -286,7 +286,10 @@ CREATIVE_ALLOW_SIMULATED_TEST_PROVIDER = env.bool("CREATIVE_ALLOW_SIMULATED_TEST
 GUARDRAIL_MAX_INPUT_CHARS = env.int("GUARDRAIL_MAX_INPUT_CHARS", default=6000)
 GUARDRAIL_INJECTION_THRESHOLD = env.float("GUARDRAIL_INJECTION_THRESHOLD", default=0.5)
 CHAT_DEFAULT_MAX_TOKENS = env.int("CHAT_DEFAULT_MAX_TOKENS", default=1024)
-CHAT_MAX_TOKENS_PER_REQUEST = env.int("CHAT_MAX_TOKENS_PER_REQUEST", default=8000)
+# DEF-CC-036 (SIGN-18): a TOKEN limit across the whole request - every specialist and the main reply, each with its
+# output cap - checked before any paid call (it used to count words of the main reply, after the call). 64,000 fits
+# a full team of seven with a 16-page document (~48,100 measured) with room for history.
+CHAT_MAX_TOKENS_PER_REQUEST = env.int("CHAT_MAX_TOKENS_PER_REQUEST", default=64000)
 
 
 # --- Phase 3: embeddings and retrieval ------------------------------------

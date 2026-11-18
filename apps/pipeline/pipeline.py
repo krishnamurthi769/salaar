@@ -21,12 +21,10 @@ from django.conf import settings
 
 from apps.agents.services import reset_status, set_status
 from apps.guardrails.service import Action, GuardService
-from apps.llm.budget import Budget
-from apps.llm.errors import BudgetExceeded, LLMError
+from apps.llm.errors import LLMError
 from apps.llm.router import ModelRouter
-from apps.llm.usage import UsageRecord
+from apps.llm.usage import UsageRecord, estimate_tokens
 from apps.llm.task_router import TaskCategory, calculate_cost_inr, route_founder_task
-from apps.llm.types import Usage
 from apps.ops import metrics
 from apps.pipeline import composer
 from apps.pipeline.context import build_messages
@@ -37,6 +35,40 @@ from apps.pipeline.planner import DEPTHS, build_plan
 logger = logging.getLogger("salaar.pipeline")
 
 Event = tuple[str, dict[str, Any]]
+
+
+# ---- DEF-CC-036 (SIGN-18): a request is sized before any paid call ----------------------------------------------
+def _request_too_large(needed: int, limit: int) -> str:
+    """What the founder reads, and what the conversation stores, when a request is over the limit."""
+    return (f"This request is too large to answer in one go: it would need about {needed:,} tokens, and the limit for "
+            f"one request is {limit:,}. Ask about one part at a time, choose fewer specialists, or start a new "
+            "conversation.")
+
+
+def _specialist_tokens(*, workers, owner, goal: str, deliverables, evidence) -> int:
+    """The specialists' share of a request before they run: each one's prompt as the orchestrator will build it from
+    this evidence (memory and earlier findings are added at run time, so this is a floor), plus its output cap."""
+    if not workers:
+        return 0
+    from apps.agents.workers import build_worker_messages, resolve_workers
+
+    payload = [{"title": item.title, "source": item.source, "source_ref": item.source_ref,
+                "as_of": item.source_date.date().isoformat() if item.source_date else None, "text": item.text}
+               for item in (evidence or [])]
+    state = {"goal": goal, "deliverables": deliverables, "evidence": payload, "memory": [], "worker_results": {}}
+    total = 0
+    for spec in resolve_workers(list(workers), owner=owner).values():
+        prompt = "\n".join(m.text_content for m in build_worker_messages(spec, state))
+        total += estimate_tokens(prompt) + int(spec.max_tokens or settings.AGENTS_WORKER_MAX_TOKENS)
+    return total
+
+
+def _estimate_request_tokens(*, messages, reply_cap: int, workers, owner, goal: str, deliverables, evidence) -> int:
+    """Checkpoint 1: the whole request in tokens - the main reply's prompt as far as it is known before the
+    specialists run, its output cap, and every specialist's prompt and output cap. Script-aware (DEF-CC-018)."""
+    main = estimate_tokens("\n".join(m.text_content for m in messages)) + int(reply_cap or 0)
+    return main + _specialist_tokens(workers=workers, owner=owner, goal=goal, deliverables=deliverables,
+                                     evidence=evidence)
 
 
 def _block_causes(answer_status, payload, critic_eval) -> tuple[list[str], list[str]]:
@@ -492,6 +524,30 @@ class ChatPipeline:
                     "message": f"Excluded {len(applicability_assessment.rejected_evidence)} irrelevant document(s) not applicable to {intent.business_context.subtype}.",
                 })
 
+        # DEF-CC-036 (SIGN-18), checkpoint 1: size the whole request BEFORE any paid call - the main reply's prompt
+        # as far as it is known now (question, history, evidence, the depth directive and the document context), its
+        # output cap, and each planned specialist's prompt and output cap. Over the limit: no model is called at all.
+        request_limit = int(settings.CHAT_MAX_TOKENS_PER_REQUEST)
+        runs_specialists = self.agents_enabled and owner is not None and not lookup
+        from apps.pipeline.language import SUPPORTED as _LANGS
+        from apps.pipeline.language import directive as _language_rule
+
+        early_directive = DEPTHS.get(plan.depth, {}).get("directive", "")
+        if doc_attachments and att_evidence:
+            from apps.knowledge.attachment_retrieval import build_multi_document_context
+
+            early_directive = f"{early_directive}\n\n{build_multi_document_context(att_evidence, query=guard.sanitized_text)}"
+        estimated_request = _estimate_request_tokens(
+            messages=build_messages(question=guard.sanitized_text, evidence=evidence, history=prior_turns,
+                                    directive=early_directive,
+                                    language=_language_rule(_LANGS.get(intent.language, _LANGS["en-IN"])),
+                                    unreadable=unreadable_files),
+            reply_cap=plan.max_tokens, workers=plan.agents if runs_specialists else [], owner=owner,
+            goal=guard.sanitized_text, deliverables=intent.deliverables, evidence=evidence)
+        if estimated_request > request_limit:
+            yield from self._refuse_too_large(conversation, estimated_request, request_limit, exec_id)
+            return
+
         # Layer 05 — the agent workforce.
         agent_status = "skipped"
         agent_summary = ""
@@ -642,7 +698,6 @@ class ChatPipeline:
                 return
 
         # Layer 08 — compose and stream.
-        budget = Budget(max_tokens=settings.CHAT_MAX_TOKENS_PER_REQUEST)
         from apps.pipeline.language import SUPPORTED
         from apps.pipeline.language import directive as language_rule
 
@@ -736,7 +791,16 @@ class ChatPipeline:
             image_parts=send_image_parts,
             unreadable=unreadable_files,
         )
-        effective_max_tokens = min(plan.max_tokens, budget.remaining)
+        # DEF-CC-036 (SIGN-18), checkpoint 2: before the main reply, what the specialists actually used (recorded
+        # by the router) plus this exact prompt and the reply's output cap. Over the limit: the main reply is never
+        # called. There is no check after the call: a paid answer is never discarded.
+        spent_tokens = usage_record.total_tokens
+        prompt_tokens = estimate_tokens("\n".join(m.text_content for m in messages))
+        needed_tokens = spent_tokens + prompt_tokens + int(plan.max_tokens or 0)
+        if needed_tokens > request_limit:
+            yield from self._refuse_too_large(conversation, needed_tokens, request_limit, exec_id)
+            return
+        effective_max_tokens = plan.max_tokens
 
         if has_images:
             yield ("lifecycle", {"stage": "RESPONSE_ASSEMBLY", "status": "running",
@@ -834,21 +898,13 @@ class ChatPipeline:
         usage["usage_basis"] = usage_record.basis
         usage["estimated"] = usage_record.estimated
         usage["served_providers"] = usage_record.served_providers
-        try:
-            # The in-request guard keeps its original word-count unit: switching it to provider tokens would change
-            # which answers are refused after generation, which is outside DEF-CC-018 (recorded follow-up).
-            budget.charge(Usage(input_tokens=sum(len(m.text_content.split()) for m in messages),
-                                output_tokens=len(text_out.split())))
-        except BudgetExceeded as exc:
-            logger.warning("budget exceeded", extra={"event": "layer_budget"})
-            yield ("error", {"code": exc.code, "message": exc.message, "retryable": False})
-            self._persist_assistant(
-                conversation,
-                "The model returned no answer. If it is a reasoning model, raise "
-                "CHAT_DEFAULT_MAX_TOKENS and try again.",
-            )
-            yield ("done", {"status": "failed"})
-            return
+        # DEF-CC-036: the measured request is never refused after the fact; it is logged when it ran over the
+        # up-front estimate, so the estimate can be corrected.
+        if usage_record.total_tokens > estimated_request:
+            logger.info("request over its estimate", extra={
+                "event": "request_size_over_estimate", "estimated_tokens": estimated_request,
+                "measured_tokens": usage_record.total_tokens, "limit_tokens": request_limit})
+
 
         # Layer 07 — verify the answer against the evidence it was given.
         verdict_payload = None
@@ -1103,6 +1159,18 @@ class ChatPipeline:
         return None
 
     # -- persistence -------------------------------------------------------
+    def _refuse_too_large(self, conversation, needed: int, limit: int, exec_id) -> Iterator[Event]:
+        """DEF-CC-036 (SIGN-18): a request over the limit stops before the call it would pay for, says why, and the
+        conversation keeps that explanation (never the empty-answer text)."""
+        message = _request_too_large(needed, limit)
+        logger.warning("request too large", extra={"event": "request_too_large", "needed_tokens": needed,
+                                                   "limit_tokens": limit})
+        metrics.record_event("request_too_large")
+        yield ("error", {"code": "request_too_large", "message": message, "retryable": False,
+                         "needed_tokens": needed, "limit_tokens": limit, "execution_id": exec_id})
+        self._persist_assistant(conversation, message)
+        yield ("done", {"status": "failed", "execution_id": exec_id})
+
     def _persist_assistant(self, conversation, content: str, *, as_of=None,
                            citations=None, tokens_in: int = 0, tokens_out: int = 0) -> None:
         if not (self.persist_enabled and conversation is not None and content):
