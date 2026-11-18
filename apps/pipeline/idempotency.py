@@ -22,6 +22,15 @@ from django.conf import settings
 
 logger = logging.getLogger("salaar.idempotency")
 
+#: IDEM-FS-01: how long a finished request is replayed instead of run again (the default of `complete`).
+COMPLETED_TTL_SECONDS = 86400
+
+
+def in_flight_ttl() -> int:
+    """IDEM-FS-01 Part B (SIGN-18): how long a running request holds its key. It must outlive the longest run
+    (gunicorn allows 180 s), or a same-key retry starts a second, concurrent run."""
+    return int(getattr(settings, "IDEMPOTENCY_IN_FLIGHT_TTL_SECONDS", 300))
+
 
 @dataclass
 class IdempotencyDecision:
@@ -74,7 +83,7 @@ class DistributedIdempotencyGuard:
         self,
         key: str,
         payload: Any,
-        ttl_seconds: int = 60,
+        ttl_seconds: Optional[int] = None,
     ) -> IdempotencyDecision:
         """Atomically acquire idempotency key.
         
@@ -85,6 +94,7 @@ class DistributedIdempotencyGuard:
             return IdempotencyDecision(allowed=True, status="acquired", message="No key provided")
 
         payload_h = hash_payload(payload)
+        ttl_seconds = int(ttl_seconds or in_flight_ttl())
 
         if self.redis_client:
             return self._acquire_redis(key, payload_h, ttl_seconds)
@@ -95,7 +105,7 @@ class DistributedIdempotencyGuard:
         key: str,
         execution_id: str,
         payload: Any,
-        ttl_seconds: int = 86400,
+        ttl_seconds: int = COMPLETED_TTL_SECONDS,
         outcome: Optional[dict] = None,
     ) -> None:
         """Mark execution as completed with durable execution metadata.
@@ -194,8 +204,14 @@ class DistributedIdempotencyGuard:
             try:
                 with open(lock_path, "r", encoding="utf-8") as f:
                     record = json.load(f)
-                age = now - record.get("created_at", 0)
-                if age > ttl:
+                # IDEM-FS-01 Part A (SIGN-18): a record keeps its OWN lifetime. A finished request used to go stale
+                # after the 60 s in-flight TTL, so a retry a minute later ran (and paid for) the request again.
+                # Records written before the fix carry no `expires_at` and are judged by their state.
+                expires_at = record.get("expires_at")
+                if expires_at is None:
+                    lifetime = COMPLETED_TTL_SECONDS if record.get("state") == "COMPLETED" else ttl
+                    expires_at = record.get("created_at", 0) + lifetime
+                if now >= expires_at:
                     # Stale lock; remove and re-acquire
                     try:
                         os.remove(lock_path)
@@ -227,7 +243,8 @@ class DistributedIdempotencyGuard:
         flags = os.O_CREAT | os.O_EXCL | os.O_RDWR
         try:
             fd = os.open(lock_path, flags)
-            payload_data = json.dumps({"state": "IN_FLIGHT", "hash": payload_h, "created_at": now})
+            payload_data = json.dumps({"state": "IN_FLIGHT", "hash": payload_h, "created_at": now,
+                                       "expires_at": now + ttl})
             os.write(fd, payload_data.encode("utf-8"))
             os.close(fd)
             return IdempotencyDecision(allowed=True, status="acquired", message="Key acquired")
@@ -243,11 +260,13 @@ class DistributedIdempotencyGuard:
         safe_key = "".join(c for c in key if c.isalnum() or c in "-_")
         lock_path = os.path.join(self.lock_dir, f"{safe_key}.lock")
         try:
+            now = time.time()
             record = {
                 "state": "COMPLETED",
                 "execution_id": exec_id,
                 "hash": payload_h,
-                "created_at": time.time(),
+                "created_at": now,
+                "expires_at": now + ttl,
             }
             if outcome is not None:
                 record["outcome"] = outcome

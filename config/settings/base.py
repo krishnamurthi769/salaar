@@ -290,6 +290,9 @@ CHAT_DEFAULT_MAX_TOKENS = env.int("CHAT_DEFAULT_MAX_TOKENS", default=1024)
 # output cap - checked before any paid call (it used to count words of the main reply, after the call). 64,000 fits
 # a full team of seven with a 16-page document (~48,100 measured) with room for history.
 CHAT_MAX_TOKENS_PER_REQUEST = env.int("CHAT_MAX_TOKENS_PER_REQUEST", default=64000)
+# IDEM-FS-01 (SIGN-18): how long a running chat request holds its Idempotency-Key. Above gunicorn's 180 s request
+# limit, so no live run loses its lock to a same-key retry. A finished request is replayed for 24 hours.
+IDEMPOTENCY_IN_FLIGHT_TTL_SECONDS = env.int("IDEMPOTENCY_IN_FLIGHT_TTL_SECONDS", default=300)
 
 
 # --- Phase 3: embeddings and retrieval ------------------------------------
