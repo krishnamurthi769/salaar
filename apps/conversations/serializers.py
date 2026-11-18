@@ -8,13 +8,18 @@ class ConversationAttachmentSerializer(serializers.ModelSerializer):
     #: None for images.
     pages = serializers.SerializerMethodField()
     readable_pages = serializers.SerializerMethodField()
+    #: DEF-CC-036 part 3.4 (SIGN-19): the document's share of the main reply of each answer that uses it, and whether
+    #: it is longer than one answer ever carries (retrieval caps it). None for images.
+    tokens_per_answer = serializers.SerializerMethodField()
+    tokens_per_answer_capped = serializers.SerializerMethodField()
 
     class Meta:
         model = ConversationAttachment
         fields = (
             "id", "filename", "content_type", "file_size",
             "is_image", "image_width", "image_height",
-            "thumbnail_data_uri", "segments", "pages", "readable_pages", "created_at",
+            "thumbnail_data_uri", "segments", "pages", "readable_pages",
+            "tokens_per_answer", "tokens_per_answer_capped", "created_at",
         )
         read_only_fields = fields
 
@@ -31,6 +36,37 @@ class ConversationAttachmentSerializer(serializers.ModelSerializer):
 
     def get_readable_pages(self, obj):
         return self._readability(obj)[0]
+
+    def _per_answer(self, obj):
+        """What one answer carries from this document: the excerpts the pipeline's own retrieval selects (its excerpt
+        count and word budget), formatted as the main reply formats them, sized by the script-aware estimator."""
+        cache = self.__dict__.setdefault("_per_answer_cache", {})
+        if obj.pk in cache:
+            return cache[obj.pk]
+        result = (None, None)
+        if not obj.is_image:
+            from django.conf import settings
+
+            from apps.knowledge import attachment_retrieval
+            from apps.llm.usage import estimate_tokens
+            from apps.pipeline.context import build_context_block
+
+            evidence = attachment_retrieval.retrieve_attachment_segments(
+                [obj], "", top_k=settings.KNOWLEDGE_TOP_K * 2)
+            segments = [seg.get("text") or "" for seg in (obj.segments or [])] or [obj.extracted_text or ""]
+            total_words = sum(len(text.split()) for text in segments)
+            used_words = sum(len(ev.text.split()) for ev in evidence)
+            tokens = estimate_tokens(build_context_block(evidence)) if evidence else 0
+            result = (tokens, used_words < total_words)
+        cache[obj.pk] = result
+        return result
+
+    def get_tokens_per_answer(self, obj):
+        return self._per_answer(obj)[0]
+
+    def get_tokens_per_answer_capped(self, obj):
+        return self._per_answer(obj)[1]
+
 
 
 class MessageSerializer(serializers.ModelSerializer):

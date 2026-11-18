@@ -45,6 +45,25 @@ function planCard(plan, currentCode) {
     </article>`;
 }
 
+// DEF-CC-036 part 3.4 (SIGN-19). Measured offline after DEF-CC-037 (def_cc_036_evidence/measure_after_037.txt):
+// a document adds at most ~6,500 tokens to an answer's main reply however long it is (retrieval caps it), and each
+// specialist on the answer adds up to ~1,500 more. A typical answer without a document is ~4,000 tokens [ESTIMATE].
+// Each attachment's own figure is computed by the server and shown on its chip.
+const DOC_MAX_TOKENS_PER_ANSWER = 6500;
+const SPECIALIST_DOC_TOKENS = 1500;
+const TYPICAL_ANSWER_TOKENS = 4000;
+
+/** The usage page's one line on what documents cost, and how many such answers the balance covers. */
+export function documentCostLine(balance) {
+  const covers = Math.floor(Math.max(0, Number(balance) || 0) / (DOC_MAX_TOKENS_PER_ANSWER + TYPICAL_ANSWER_TOKENS));
+  const n = (v) => Number(v).toLocaleString("en-IN");
+  const tail = covers > 0
+    ? `Your balance covers about ${n(covers)} such ${covers === 1 ? "answer" : "answers"}.`
+    : "Your balance does not cover one such answer.";
+  return `A document adds at most about ${n(DOC_MAX_TOKENS_PER_ANSWER)} tokens to each answer that uses it, however `
+    + `long it is. Each specialist on the answer adds up to about ${n(SPECIALIST_DOC_TOKENS)} more. ${tail}`;
+}
+
 export async function initUsage() {
   if (!requireSignIn()) return;
 
@@ -59,6 +78,14 @@ export async function initUsage() {
     const [data, catalogue] = await Promise.all([fetchUsage(), fetchPlans()]);
 
     balanceEl.textContent = formatTokens(data.balance);
+    let docCost = document.getElementById("doc-cost");
+    if (!docCost) {
+      docCost = document.createElement("p");
+      docCost.id = "doc-cost";
+      docCost.className = "muted doc-cost";
+      (balanceEl.parentElement ?? document.body).appendChild(docCost);
+    }
+    docCost.textContent = documentCostLine(data.balance);
     planEl.textContent = data.plan?.name ?? "—";
     const quota = Number(data.plan?.token_quota ?? 0);
     const used = Math.max(0, quota - Number(data.balance ?? 0));

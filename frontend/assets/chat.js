@@ -993,6 +993,14 @@ function attachmentMeta(a) {
   if (a.pages && a.readablePages < a.pages) {
     return `${a.pages - a.readablePages} of ${a.pages} parts have no readable text`;
   }
+  // DEF-CC-036 part 3.4 (SIGN-19): what this document adds to the main reply of each answer that uses it, computed
+  // by the server from the pipeline's own retrieval limits. A long document is capped: say so, never a per-page rate.
+  if (a.tokensPerAnswer) {
+    const n = (Math.max(100, Math.round(a.tokensPerAnswer / 100) * 100)).toLocaleString("en-IN");
+    return a.tokensPerAnswerCapped
+      ? `${humanSize(a.size)} · adds about ${n} tokens to each answer (the most a document adds, however long)`
+      : `${humanSize(a.size)} · adds about ${n} tokens to each answer`;
+  }
   return humanSize(a.size);
 }
 
@@ -1080,6 +1088,8 @@ async function uploadOne(entry) {
     if (data.file_size != null) entry.size = data.file_size;
     entry.pages = data.pages ?? null;
     entry.readablePages = data.readable_pages ?? null;
+    entry.tokensPerAnswer = data.tokens_per_answer ?? null;
+    entry.tokensPerAnswerCapped = Boolean(data.tokens_per_answer_capped);
     entry.status = "ready";
     if (entry.pages && entry.readablePages === 0) {
       // DEF-CC-039 (accept with a warning): keep the file, say now what a question about it will do.
