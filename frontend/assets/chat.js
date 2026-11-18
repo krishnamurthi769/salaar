@@ -900,26 +900,35 @@ function noteOnAnswer(article, text) {
  * DEF-CC-039: what an answer rests on, in three cases: passages from the founder's documents,
  * a file that could not be read (no text in it), or general knowledge because nothing matched.
  */
-function basisLine(provenance) {
+/**
+ * The basis line (master prompt item 2, SIGN-23). `provenance.evidence` counts everything the answer was given -
+ * the founder's files and Knowledge Base, but also shared public documents, official records and image findings - so
+ * the line never calls them all "your documents": it points at the list of sources directly beneath it, which names
+ * each one. `listed` is false when no source list is shown, and the line then does not say "listed below".
+ */
+function basisLine(provenance, { listed = true } = {}) {
   const unreadable = provenance.unreadable ?? [];
   const names = unreadable.map((name) => `"${name}"`).join(", ");
   const couldNot = unreadable.length
     ? `Could not read ${names}: no text in ${unreadable.length === 1 ? "it" : "them"} (a scan or pictures of pages).`
     : "";
   if (provenance.evidence) {
-    const based = `Based on ${provenance.evidence} passage${provenance.evidence === 1 ? "" : "s"} from your documents.`;
+    const n = Number(provenance.evidence);
+    const based = `Based on ${n} passage${n === 1 ? "" : "s"}${listed ? ", listed below" : ""}.`;
     return couldNot ? `${based} ${couldNot}` : based;
   }
-  return couldNot || "Answered from general knowledge — none of your documents matched.";
+  return couldNot || "Answered from general knowledge, not from your documents.";
 }
 
-/** One quiet line under the answer: what it was based on. */
+/** One quiet line under the answer, above its sources: what it was based on. Drawn once. */
 function renderBasis(article, provenance) {
-  if (!bubble(article).querySelector(".basis")) return;
+  const body = bubble(article);
+  if (body.querySelector(".basis")) return;
+  const sources = body.querySelector(".citations");
   const line = document.createElement("p");
   line.className = "basis";
-  line.textContent = basisLine(provenance);
-  bubble(article).appendChild(line);
+  line.textContent = basisLine(provenance, { listed: Boolean(sources) });
+  body.insertBefore(line, sources ?? null);
 }
 
 function renderApprovalCard(article, data) {

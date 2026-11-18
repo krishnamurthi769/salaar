@@ -223,17 +223,27 @@ def _call(name: str, argument) -> str:
 
 @pytest.mark.skipif(NODE is None, reason="Node is not installed")
 class TestTheInterface:
+    # Master prompt item 2 (SIGN-23): the wording changed. "Based on N passages from your documents." called official
+    # records, public documents and image findings "your documents"; "none of your documents matched" was wrong for a
+    # founder with no documents. The cases and their exactness are unchanged.
     def test_the_footer_has_three_cases(self):
-        assert _call("basisLine", {"evidence": 3, "unreadable": []}) == "Based on 3 passages from your documents."
+        assert _call("basisLine", {"evidence": 3, "unreadable": []}) == "Based on 3 passages, listed below."
         could_not = _call("basisLine", {"evidence": 0, "unreadable": [SCAN]})
-        assert "Could not read" in could_not and SCAN in could_not and "matched" not in could_not
+        assert "Could not read" in could_not and SCAN in could_not and "general knowledge" not in could_not
         assert _call("basisLine", {"evidence": 0, "unreadable": []}) == \
-            "Answered from general knowledge — none of your documents matched."
+            "Answered from general knowledge, not from your documents."
         both = _call("basisLine", {"evidence": 1, "unreadable": [SCAN]})
-        assert both.startswith("Based on 1 passage from your documents.") and SCAN in both
+        assert both.startswith("Based on 1 passage, listed below.") and SCAN in both
 
     def test_an_older_answer_without_the_field_still_reads_as_before(self):
-        assert _call("basisLine", {"evidence": 0}) == "Answered from general knowledge — none of your documents matched."
+        assert _call("basisLine", {"evidence": 0}) == "Answered from general knowledge, not from your documents."
+
+    def test_no_listed_below_when_no_sources_are_shown(self):
+        script = _function_source("basisLine") + (
+            "\nprocess.stdout.write(JSON.stringify(basisLine({evidence: 2, unreadable: []}, {listed: false})));")
+        result = subprocess.run([NODE, "-e", script], capture_output=True, text=True, encoding="utf-8", timeout=60)
+        assert result.returncode == 0, result.stderr
+        assert json.loads(result.stdout) == "Based on 2 passages."
 
     def test_the_chip_warns_when_a_file_has_no_readable_text(self):
         assert "scans can't be read yet" in _call("attachmentMeta", {"status": "ready", "size": 2048, "pages": 2,
