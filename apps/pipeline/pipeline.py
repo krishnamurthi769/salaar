@@ -353,7 +353,9 @@ class ChatPipeline:
             plan.depth = "lookup"
             plan.max_tokens = DEPTHS["lookup"]["max_tokens"]
             plan.agents = []   # Part B: the plan must not announce a specialist that will not run
-            plan.reason = "A narrow question about an attached document: answered from the document, no specialists."
+            # Command Centre item 3 (SIGN-23): shown to the founder as "SALAAR's planner: ...", in plain English.
+            plan.reason = ("You asked for one detail from your document, so SALAAR read it directly. "
+                           "No specialists were needed.")
 
         if has_images and route.provider == "unavailable":
             yield ("error", {

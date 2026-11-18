@@ -359,7 +359,7 @@ function addAgentPanel({ historical = false } = {}) {
   // A live run opens with the coordinator analysing; a restored (historical) panel never
   // shows anything as running, so it can't be mistaken for a task happening now.
   if (!historical) {
-    wtStage(panel, "analyzing", { state: "running", title: "Coordinator is analysing and planning" });
+    wtStage(panel, "analyzing", { state: "running", title: "SALAAR is planning the work" });
   }
   return panel;
 }
@@ -1130,12 +1130,16 @@ function setStatus(text) {
 
 let roster = [];
 
-/** Show the coordinator's stated reason for this plan. Never manufactured: with no reason, the line stays hidden. */
+/**
+ * Command Centre item 3 (SIGN-23): the plan's reason, credited to what decided it - SALAAR's rule-based planner, not
+ * the Coordinator agent - in the planner's own plain-English words. Only a normal answer plan shows it: a greeting or a
+ * clarification that carries on into an answer has an internal reason, which stays off screen.
+ */
 function surfaceReason(panel, data) {
   const el = panel?.querySelector('[data-role="reason"]');
   if (!el) return;
-  const text = data && typeof data.reason === "string" && data.reason.trim()
-    ? `Coordinator's reason: ${data.reason.trim()}` : "";
+  const text = data && data.mode === "answer" && typeof data.reason === "string" && data.reason.trim()
+    ? `SALAAR's planner: ${data.reason.trim()}` : "";
   el.textContent = text;
   el.hidden = !text;
 }
@@ -1537,12 +1541,12 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
             // Stages 2-3: the coordinator analysed and chose the specialists. The reason
             // is the coordinator's own, surfaced above; it is never a specialist executing.
             wtStage(agents, "analyzing", { state: "completed",
-              title: "Coordinator analysed and planned the work",
+              title: "SALAAR planned the work",
               detail: data.task_category ? `Classified as ${String(data.task_category).toLowerCase().replace(/_/g, " ")}.` : "" });
             if (data.agents?.length) {
               const names = data.agents.map((w) => (WORKER_STORY[w] || w).split(" ").slice(0, 2).join(" ")).join(", ");
               wtStage(agents, "selected", { state: "completed",
-                title: "Coordinator selected the specialists",
+                title: "SALAAR chose the specialists",
                 detail: `Chose: ${names}.` });
             }
             break;

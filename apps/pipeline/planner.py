@@ -91,6 +91,7 @@ def build_plan(intent: Intent, *, max_tokens: int, mode: Mode = "answer",
     agents = sorted({_DELIVERABLE_AGENTS[d] for d in intent.deliverables if d in _DELIVERABLE_AGENTS})
     complex_request = len(intent.deliverables) >= 2 or intent.budget_inr is not None
 
+    named = False
     if only_agents:
         resolved = []
         for name in only_agents:
@@ -101,6 +102,7 @@ def build_plan(intent: Intent, *, max_tokens: int, mode: Mode = "answer",
         if resolved:
             agents = resolved
             complex_request = True   # an explicit assignment is a deliberate, bigger ask
+            named = True
 
     chosen = DEPTHS.get(depth or "standard", DEPTHS["standard"])
     if chosen["max_tokens"]:
@@ -118,6 +120,10 @@ def build_plan(intent: Intent, *, max_tokens: int, mode: Mode = "answer",
         agents=agents or ["retrieval"],
         tools=["calculator"] if "cost_model" in intent.deliverables else [],
         max_tokens=max_tokens,
-        reason="Multi-deliverable or budget-bearing request." if complex_request
-        else "Single, bounded question.",
+        # Command Centre item 3 (SIGN-23): a founder reads this under the timeline, labelled "SALAAR's planner:".
+        # Plain English only; the list of what can appear is tests/test_cc_item3_plan_reasons.py (ON_SCREEN).
+        reason=("You named these specialists." if named
+                else "You asked for several things or gave a budget, so SALAAR prepared a fuller answer."
+                if complex_request
+                else "This is one clear question, so a focused answer is enough."),
     )
