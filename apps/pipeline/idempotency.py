@@ -57,10 +57,50 @@ def hash_payload(data: Any) -> str:
 class DistributedIdempotencyGuard:
     """Enterprise-grade distributed idempotency coordinator."""
 
+    #: IDEM-FS-01 Part C (SIGN-18/19): without Redis, try again at most this often (None: never).
+    redis_retry_seconds: Optional[float] = 30
+
     def __init__(self, storage_dir: Optional[str] = None):
+        self._redis_checked_at = time.time()
         self.redis_client = self._init_redis()
         self.lock_dir = storage_dir or os.path.join(tempfile.gettempdir(), "salaar_idempotency_locks")
         os.makedirs(self.lock_dir, exist_ok=True)
+
+    def _redis(self):
+        """The Redis client, or None for the filesystem backend.
+
+        IDEM-FS-01 Part C: the decision is no longer made once at import and kept for the life of the process.
+        Without Redis it is retried at most every `redis_retry_seconds`. The backend in use is logged on every change,
+        and running on the fallback with DEBUG off is logged as an error once per process, so it is never silent.
+        """
+        retry = getattr(self, "redis_retry_seconds", None)
+        if self.redis_client is None and retry is not None:
+            now = time.time()
+            if now - getattr(self, "_redis_checked_at", now) >= retry:
+                self._redis_checked_at = now
+                self.redis_client = self._init_redis()
+        self._log_backend()
+        return self.redis_client
+
+    def backend(self) -> str:
+        """`redis` or `filesystem`: what `/v1/ready` reports, and the staging checklist's proof."""
+        return "redis" if self._redis() else "filesystem"
+
+    def _log_backend(self) -> None:
+        backend = "redis" if self.redis_client else "filesystem"
+        if getattr(self, "_logged_backend", None) != backend:
+            self._logged_backend = backend
+            logger.info("idempotency backend: %s", backend,
+                        extra={"event": "idempotency_backend", "backend": backend})
+        if backend == "filesystem" and not getattr(self, "_fallback_logged", False):
+            try:
+                debug = bool(settings.DEBUG)
+            except Exception:  # noqa: BLE001 - settings not configured outside Django
+                debug = True
+            if not debug:
+                self._fallback_logged = True
+                logger.error("idempotency is on the filesystem fallback: Redis is unreachable",
+                             extra={"event": "idempotency_backend_fallback", "backend": backend})
 
     def _init_redis(self):
         try:
@@ -96,7 +136,7 @@ class DistributedIdempotencyGuard:
         payload_h = hash_payload(payload)
         ttl_seconds = int(ttl_seconds or in_flight_ttl())
 
-        if self.redis_client:
+        if self._redis():
             return self._acquire_redis(key, payload_h, ttl_seconds)
         return self._acquire_fs(key, payload_h, ttl_seconds)
 
@@ -116,7 +156,7 @@ class DistributedIdempotencyGuard:
         if not key:
             return
         payload_h = hash_payload(payload)
-        if self.redis_client:
+        if self._redis():
             self._complete_redis(key, execution_id, payload_h, ttl_seconds, outcome)
         else:
             self._complete_fs(key, execution_id, payload_h, ttl_seconds, outcome)
@@ -125,7 +165,7 @@ class DistributedIdempotencyGuard:
         """Release lock upon failure to allow immediate safe client retry."""
         if not key:
             return
-        if self.redis_client:
+        if self._redis():
             try:
                 self.redis_client.delete(f"idemp:{key}")
             except Exception:

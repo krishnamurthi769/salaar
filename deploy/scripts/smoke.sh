@@ -19,6 +19,14 @@ check() {
 
 check /v1/health 200
 check /v1/ready 200
+# IDEM-FS-01 Part C: the API must be on Redis. On the filesystem fallback a retry a minute later runs (and pays for)
+# a finished request again, and nothing else reports it.
+ready="$(curl -s "${BASE}/v1/ready")"
+if ! printf '%s' "${ready}" | grep -Eq '"idempotency": *"redis"'; then
+  echo "FAIL /v1/ready idempotency is not redis: ${ready}" >&2
+  exit 1
+fi
+echo "ok   /v1/ready idempotency -> redis"
 check /v1/billing/plans 200
 # The chat endpoint must require authentication.
 check /v1/chat 405

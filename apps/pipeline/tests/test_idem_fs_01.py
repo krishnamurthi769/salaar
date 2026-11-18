@@ -51,6 +51,7 @@ def clock(monkeypatch):
 def fs_guard(tmp_path):
     guard = DistributedIdempotencyGuard(storage_dir=str(tmp_path))
     guard.redis_client = None
+    guard.redis_retry_seconds = None   # Part C reconnects; these tests are about the filesystem backend itself
     return guard
 
 
@@ -165,6 +166,7 @@ def test_a_retry_61_seconds_later_is_replayed_not_run_again(clock, monkeypatch):
     from apps.pipeline.pipeline import ChatPipeline
 
     monkeypatch.setattr(idem.idempotency_guard, "redis_client", None)
+    monkeypatch.setattr(idem.idempotency_guard, "redis_retry_seconds", None)
     runs = {"n": 0}
     real_run, real_meter = ChatPipeline.run, ChatPipeline._meter
 

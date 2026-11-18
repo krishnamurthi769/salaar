@@ -289,6 +289,7 @@ def test_outcome_round_trips_through_the_filesystem_backend(tmp_path):
 
     guard = DistributedIdempotencyGuard(storage_dir=str(tmp_path))
     guard.redis_client = None
+    guard.redis_retry_seconds = None
     outcome = {"status": "failed_verification", "verified": False, "message_id": "m1",
                "notices": [["warning", {"code": "critic_blocked_deliverable"}]]}
     assert guard.acquire("k1", {"x": 1}).status == "acquired"

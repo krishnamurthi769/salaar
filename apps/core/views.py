@@ -17,7 +17,8 @@ class HealthView(APIView):
 
 
 class ReadyView(APIView):
-    """Readiness: can we serve traffic? Checks the database and cache."""
+    """Readiness: can we serve traffic? Checks the database and cache, and says which idempotency backend is in use
+    (IDEM-FS-01 Part C: `redis`, or `filesystem` - the fallback that must never be live in production)."""
 
     authentication_classes: list = []
     permission_classes = [AllowAny]
@@ -41,5 +42,13 @@ class ReadyView(APIView):
             checks["cache"] = "up" if val == "pong" else "degraded"
         except Exception:  # noqa: BLE001
             checks["cache"] = "degraded"
+
+        # 3. Idempotency backend: reported, not gated. The staging checklist and smoke.sh require "redis".
+        try:
+            from apps.pipeline.idempotency import idempotency_guard
+
+            checks["idempotency"] = idempotency_guard.backend()
+        except Exception:  # noqa: BLE001
+            checks["idempotency"] = "unknown"
 
         return JsonResponse({"status": "ready", **checks})
