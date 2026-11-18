@@ -1,0 +1,9 @@
+event: conversation
+data: {"conversation_id": "00000000-0000-0000-0000-000000000000", "title": "Analyse the market for a food delivery startup in Hyderabad with a 5 lakh budget and give me a 90 day plan", "execution_id": "00000000-0000-0000-0000-000000000000"}
+
+event: error
+data: {"code": "replay_outcome_not_recorded", "message": "This request was already handled, but its result wasn't recorded. Ask your question again.", "retryable": false, "execution_id": "00000000-0000-0000-0000-000000000000"}
+
+event: done
+data: {"status": "failed", "verified": false, "replayed": true, "execution_id": "00000000-0000-0000-0000-000000000000"}
+

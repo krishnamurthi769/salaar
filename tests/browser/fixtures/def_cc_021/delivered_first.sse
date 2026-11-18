@@ -1,0 +1,162 @@
+event: conversation
+data: {"conversation_id": "00000000-0000-0000-0000-000000000000", "title": "Analyse the market for a food delivery startup in Hyderabad with a 5 lakh budget and give me a 90 day plan", "execution_id": "00000000000000000000000000000000"}
+
+event: lifecycle
+data: {"stage": "AGENT_SELECTION", "status": "completed", "execution_id": "00000000000000000000000000000000", "message": "Selected model: sarvam/sarvam-105b (MULTI_STEP_MISSION)"}
+
+event: engine
+data: {"provider": "fake", "model": "fake-strong", "tier": "strong", "roster": [{"name": "coordinator", "role": "Coordinator", "focus": "breaks the goal into work and decides who does what.", "tools": []}, {"name": "retrieval", "role": "Research Agent", "focus": "find the market evidence and competitor facts in the supplied sources.", "tools": ["search", "fetch_url", "data_extraction"]}, {"name": "analysis", "role": "Finance Agent", "focus": "reason about budget, costs and unit economics within the stated budget.", "tools": ["calculator", "data_extraction", "runway_calculator", "generate_deliverable"]}, {"name": "strategy", "role": "Strategy Agent", "focus": "turn the evidence into positioning and a sequenced set of milestones.", "tools": []}, {"name": "marketing", "role": "Marketing Agent", "focus": "propose concrete customer-acquisition experiments.", "tools": []}, {"name": "legal", "role": "Legal & Compliance Agent", "focus": "identify statutory licenses, regulatory filings, and legal risks under Indian law.", "tools": ["search", "fetch_url", "data_extraction"]}, {"name": "operations", "role": "Operations Agent", "focus": "plan physical operations, facility layouts, equipment procurement, and daily SOPs.", "tools": ["calculator", "data_extraction"]}, {"name": "product", "role": "Product & Roadmap Agent", "focus": "define product architecture, feature specifications, MVP milestones, and user journeys.", "tools": []}, {"name": "critic", "role": "Critic", "focus": "verifies the work and sends it back if it does not hold up.", "tools": []}], "active": ["analysis", "retrieval", "strategy"], "retrieval": true, "capabilities": {"agents": true, "metering": true, "verification": true, "sources": 7}, "execution_id": "00000000000000000000000000000000"}
+
+event: plan
+data: {"mode": "answer", "tier": "strong", "retrieval": true, "agents": ["analysis", "retrieval", "strategy"], "reason": "Multi-deliverable or budget-bearing request.", "task_category": "MULTI_STEP_MISSION", "provider": "sarvam", "model": "sarvam-105b", "estimated_cost_inr": 0.153, "estimated_tokens": 4200, "is_vision": false, "execution_id": "00000000000000000000000000000000"}
+
+event: citation
+data: {"none": true, "message": "No company sources matched."}
+
+event: step
+data: {"node": "context", "status": "done", "tokens": 0, "tools": []}
+
+event: step
+data: {"node": "intent", "status": "done", "tokens": 0, "tools": []}
+
+event: step
+data: {"node": "plan", "status": "done", "tokens": 0, "tools": []}
+
+event: step
+data: {"node": "agent_selection", "status": "done", "tokens": 0, "tools": []}
+
+event: step
+data: {"node": "analysis", "status": "done", "tokens": 601, "tools": []}
+
+event: step
+data: {"node": "retrieval", "status": "done", "tokens": 1101, "tools": []}
+
+event: step
+data: {"node": "strategy", "status": "done", "tokens": 1514, "tools": []}
+
+event: step
+data: {"node": "critic", "status": "done", "tokens": 1514, "tools": []}
+
+event: step
+data: {"node": "finalize", "status": "done", "tokens": 1514, "tools": []}
+
+event: lifecycle
+data: {"stage": "GENERATION", "status": "running", "step": "generation", "message": "Synthesizing and validating founder deliverable with Sarvam-105B...", "execution_id": "00000000000000000000000000000000"}
+
+event: verification
+data: {"stage": "critic_agent", "verdict": "WARNING", "passed": true, "findings_count": 1, "violations": [{"rule_id": "NO_BUDGET_SECTION_FOUND", "description": "Could not locate a budget section in the response. Allocation invariants were not evaluated.", "severity": "WARNING"}], "summary": "Critic approved with 1 advisory warning(s).", "execution_id": "00000000000000000000000000000000"}
+
+event: verification
+data: {"stage": "answer", "passed": true, "status": "PASS_WITH_DISCLOSURES", "faithfulness": 0.0, "citation_precision": 1.0, "checked": 3, "unsupported_count": 3, "unsupported": ["Demand for the idea looks real and the competitive field is thin.", "Start with a service-first model in one zone, prove the unit economics, then widen.", "Next action: interview ten potential customers this week."], "pii_leaks": [], "scope_ok": true, "used_sources": false, "notes": ["The answer makes checkable claims but no sources were retrieved."], "unsourced_money": [], "faithfulness_blocked": false, "execution_id": "00000000000000000000000000000000"}
+
+event: token
+data: {"text": "Demand", "provisional": false, "verified": true, "execution_id": "00000000000000000000000000000000", "content_hash": "200182ec4fe0816472c67c99067922924833d4d80c620cc7dc0021eb3cc644ce"}
+
+event: token
+data: {"text": " for", "provisional": false, "verified": true, "execution_id": "00000000000000000000000000000000", "content_hash": "200182ec4fe0816472c67c99067922924833d4d80c620cc7dc0021eb3cc644ce"}
+
+event: token
+data: {"text": " the", "provisional": false, "verified": true, "execution_id": "00000000000000000000000000000000", "content_hash": "200182ec4fe0816472c67c99067922924833d4d80c620cc7dc0021eb3cc644ce"}
+
+event: token
+data: {"text": " idea", "provisional": false, "verified": true, "execution_id": "00000000000000000000000000000000", "content_hash": "200182ec4fe0816472c67c99067922924833d4d80c620cc7dc0021eb3cc644ce"}
+
+event: token
+data: {"text": " looks", "provisional": false, "verified": true, "execution_id": "00000000000000000000000000000000", "content_hash": "200182ec4fe0816472c67c99067922924833d4d80c620cc7dc0021eb3cc644ce"}
+
+event: token
+data: {"text": " real", "provisional": false, "verified": true, "execution_id": "00000000000000000000000000000000", "content_hash": "200182ec4fe0816472c67c99067922924833d4d80c620cc7dc0021eb3cc644ce"}
+
+event: token
+data: {"text": " and", "provisional": false, "verified": true, "execution_id": "00000000000000000000000000000000", "content_hash": "200182ec4fe0816472c67c99067922924833d4d80c620cc7dc0021eb3cc644ce"}
+
+event: token
+data: {"text": " the", "provisional": false, "verified": true, "execution_id": "00000000000000000000000000000000", "content_hash": "200182ec4fe0816472c67c99067922924833d4d80c620cc7dc0021eb3cc644ce"}
+
+event: token
+data: {"text": " competitive", "provisional": false, "verified": true, "execution_id": "00000000000000000000000000000000", "content_hash": "200182ec4fe0816472c67c99067922924833d4d80c620cc7dc0021eb3cc644ce"}
+
+event: token
+data: {"text": " field", "provisional": false, "verified": true, "execution_id": "00000000000000000000000000000000", "content_hash": "200182ec4fe0816472c67c99067922924833d4d80c620cc7dc0021eb3cc644ce"}
+
+event: token
+data: {"text": " is", "provisional": false, "verified": true, "execution_id": "00000000000000000000000000000000", "content_hash": "200182ec4fe0816472c67c99067922924833d4d80c620cc7dc0021eb3cc644ce"}
+
+event: token
+data: {"text": " thin.", "provisional": false, "verified": true, "execution_id": "00000000000000000000000000000000", "content_hash": "200182ec4fe0816472c67c99067922924833d4d80c620cc7dc0021eb3cc644ce"}
+
+event: token
+data: {"text": " Start", "provisional": false, "verified": true, "execution_id": "00000000000000000000000000000000", "content_hash": "200182ec4fe0816472c67c99067922924833d4d80c620cc7dc0021eb3cc644ce"}
+
+event: token
+data: {"text": " with", "provisional": false, "verified": true, "execution_id": "00000000000000000000000000000000", "content_hash": "200182ec4fe0816472c67c99067922924833d4d80c620cc7dc0021eb3cc644ce"}
+
+event: token
+data: {"text": " a", "provisional": false, "verified": true, "execution_id": "00000000000000000000000000000000", "content_hash": "200182ec4fe0816472c67c99067922924833d4d80c620cc7dc0021eb3cc644ce"}
+
+event: token
+data: {"text": " service-first", "provisional": false, "verified": true, "execution_id": "00000000000000000000000000000000", "content_hash": "200182ec4fe0816472c67c99067922924833d4d80c620cc7dc0021eb3cc644ce"}
+
+event: token
+data: {"text": " model", "provisional": false, "verified": true, "execution_id": "00000000000000000000000000000000", "content_hash": "200182ec4fe0816472c67c99067922924833d4d80c620cc7dc0021eb3cc644ce"}
+
+event: token
+data: {"text": " in", "provisional": false, "verified": true, "execution_id": "00000000000000000000000000000000", "content_hash": "200182ec4fe0816472c67c99067922924833d4d80c620cc7dc0021eb3cc644ce"}
+
+event: token
+data: {"text": " one", "provisional": false, "verified": true, "execution_id": "00000000000000000000000000000000", "content_hash": "200182ec4fe0816472c67c99067922924833d4d80c620cc7dc0021eb3cc644ce"}
+
+event: token
+data: {"text": " zone,", "provisional": false, "verified": true, "execution_id": "00000000000000000000000000000000", "content_hash": "200182ec4fe0816472c67c99067922924833d4d80c620cc7dc0021eb3cc644ce"}
+
+event: token
+data: {"text": " prove", "provisional": false, "verified": true, "execution_id": "00000000000000000000000000000000", "content_hash": "200182ec4fe0816472c67c99067922924833d4d80c620cc7dc0021eb3cc644ce"}
+
+event: token
+data: {"text": " the", "provisional": false, "verified": true, "execution_id": "00000000000000000000000000000000", "content_hash": "200182ec4fe0816472c67c99067922924833d4d80c620cc7dc0021eb3cc644ce"}
+
+event: token
+data: {"text": " unit", "provisional": false, "verified": true, "execution_id": "00000000000000000000000000000000", "content_hash": "200182ec4fe0816472c67c99067922924833d4d80c620cc7dc0021eb3cc644ce"}
+
+event: token
+data: {"text": " economics,", "provisional": false, "verified": true, "execution_id": "00000000000000000000000000000000", "content_hash": "200182ec4fe0816472c67c99067922924833d4d80c620cc7dc0021eb3cc644ce"}
+
+event: token
+data: {"text": " then", "provisional": false, "verified": true, "execution_id": "00000000000000000000000000000000", "content_hash": "200182ec4fe0816472c67c99067922924833d4d80c620cc7dc0021eb3cc644ce"}
+
+event: token
+data: {"text": " widen.", "provisional": false, "verified": true, "execution_id": "00000000000000000000000000000000", "content_hash": "200182ec4fe0816472c67c99067922924833d4d80c620cc7dc0021eb3cc644ce"}
+
+event: token
+data: {"text": " Next", "provisional": false, "verified": true, "execution_id": "00000000000000000000000000000000", "content_hash": "200182ec4fe0816472c67c99067922924833d4d80c620cc7dc0021eb3cc644ce"}
+
+event: token
+data: {"text": " action:", "provisional": false, "verified": true, "execution_id": "00000000000000000000000000000000", "content_hash": "200182ec4fe0816472c67c99067922924833d4d80c620cc7dc0021eb3cc644ce"}
+
+event: token
+data: {"text": " interview", "provisional": false, "verified": true, "execution_id": "00000000000000000000000000000000", "content_hash": "200182ec4fe0816472c67c99067922924833d4d80c620cc7dc0021eb3cc644ce"}
+
+event: token
+data: {"text": " ten", "provisional": false, "verified": true, "execution_id": "00000000000000000000000000000000", "content_hash": "200182ec4fe0816472c67c99067922924833d4d80c620cc7dc0021eb3cc644ce"}
+
+event: token
+data: {"text": " potential", "provisional": false, "verified": true, "execution_id": "00000000000000000000000000000000", "content_hash": "200182ec4fe0816472c67c99067922924833d4d80c620cc7dc0021eb3cc644ce"}
+
+event: token
+data: {"text": " customers", "provisional": false, "verified": true, "execution_id": "00000000000000000000000000000000", "content_hash": "200182ec4fe0816472c67c99067922924833d4d80c620cc7dc0021eb3cc644ce"}
+
+event: token
+data: {"text": " this", "provisional": false, "verified": true, "execution_id": "00000000000000000000000000000000", "content_hash": "200182ec4fe0816472c67c99067922924833d4d80c620cc7dc0021eb3cc644ce"}
+
+event: token
+data: {"text": " week.", "provisional": false, "verified": true, "execution_id": "00000000000000000000000000000000", "content_hash": "200182ec4fe0816472c67c99067922924833d4d80c620cc7dc0021eb3cc644ce"}
+
+event: deliverable
+data: {"kind": "business_blueprint", "title": "90-Day Launch Blueprint: Cloud Kitchen", "filename": "blueprint_decd7366a93d48a3a690ed22ee94d7f2.md", "execution_id": "00000000000000000000000000000000", "budget": 500000.0, "summary": "Deterministic launch plan, 100% closed budget split (\u20b9500,000), and 3-month cash flow waterfall.", "content": "## 1. Executive Summary & Objective Profile\n- **Business Initiative:** cloud_kitchen\n- **Operating Location:** Hyderabad, Telangana\n- **Total Startup Capital Outlay:** \u20b9500,000 (100% Reconciled)\n- **Dedicated Working Capital Liquid Reserve:** \u20b9140,000 (Guaranteed 6.22 Months of Fixed Burn Coverage)\n- **Baseline Monthly Fixed Operating Burn:** \u20b922,500.00 / month\n- **Execution ID:** `00000000000000000000000000000000`\n- **Jurisdiction Status:** **VERIFIED**\n\n## 2. Startup Budget Allocation (\u20b9500,000 Reconciled)\n| Capital Allocation Category | Budget (\u20b9) | % of Total | Specific Detail |\n|---|---:|---:|---|\n| Primary Equipment & Operating Fit-Out | \u20b9190,000 [VERIFIED] | 38.00% | Primary commercial fixtures, display/prep counters, specialized tooling |\n| Premises Security Deposit & Initial Lease Advance | \u20b980,000 [VERIFIED] | 16.00% | Commercial lease security deposit and initial space advance |\n| Initial Stock & Consumable Inventory Buffer | \u20b970,000 [ASSUMPTION] | 14.00% | Opening stock buffer for first 30 days of trade |\n| Municipal Licensing & Commercial Utility Connections | \u20b920,000 [VERIFIED] | 4.00% | MSME Udyam, Greater Hyderabad Municipal Corporation (GHMC) Trade License, Northern/Southern Power Distribution Company (TSNPDCL / TSSPDCL) commercial tariff sanction |\n| Dedicated Working Capital Liquid Reserve | \u20b9140,000 [ASSUMPTION] | 28.00% | Dedicated liquid cash cushion ensuring continuous operations |\n| **Total Startup Capital Outlay** | **\u20b9500,000 [CALCULATED: assumption]** | **100.0%** | **100% Reconciled with zero mathematical variance** |\n\n*All invariants verify internal mathematical consistency. 3 of 6 figures are verified; 1 calculated; 2 are assumptions you should check.*\n\n## 3. Monthly Operating Expenses (Realistic OpEx Baseline)\n| Expense Category | Monthly Cost (\u20b9) | Terms & Specification |\n|---|---:|---|\n| Commercial Facility Rent | \u20b99,000 | Base lease for commercial / industrial space |\n| Core Staff & Technician Wages | \u20b910,125 | Key skilled staff wages & supervisor allowances |\n| Commercial Utilities & Power (Northern/Southern Power Distribution Company (TSNPDCL / TSSPDCL)) | \u20b93,375 | Sanctioned commercial power tariff & water |\n| **Total Monthly Fixed Operating Burn** | **\u20b922,500.00** | **Baseline fixed monthly cash burn** |\n\n- **Working Capital Runway Check:**\n  $$\\text{Runway} = \\frac{\u20b9140,000 \\text{ Reserve}}{\u20b922,500.00 / \\text{month}} = \\mathbf{6.22 \\text{ Months}}$$\n  *Strictly reconciles with the 6.22-month operational runway guarantee.*\n\n## 4. 90-Day Cash Flow Waterfall Projection\n| Month | Opening Cash Balance (\u20b9) | Expected Inflows (\u20b9) | Operating Outflows (\u20b9) | Net Monthly Cash Flow (\u20b9) | Closing Cash Balance (\u20b9) |\n|---|---:|---:|---:|---:|---:|\n| Month 1 | \u20b9140,000 | \u20b911,250.0 | \u20b925,875.0 | -14,625.0 | \u20b9125,375.0 |\n| Month 2 | \u20b9125,375.0 | \u20b924,750.0 | \u20b928,125.0 | -3,375.0 | \u20b9122,000.0 |\n| Month 3 | \u20b9122,000.0 | \u20b936,000.0 | \u20b929,250.0 | +6,750.0 | \u20b9128,750.0 |\n\n## 5. Statutory & Regulatory Compliance Matrix\n| Statutory Requirement | Governing Authority | Legal Act / Regulation | Status |\n|---|---|---|---|\n| Municipal Trade License / Local Body Permit | Greater Hyderabad Municipal Corporation (GHMC) Trade License | Telangana Municipal Corporation Act / Local Governance Regulations | Verified |\n| Commercial Power Sanction & Tariff Meter | Northern/Southern Power Distribution Company (TSNPDCL / TSSPDCL) | Electricity Act, 2003 (Section 43) | Verified |\n| Shops & Commercial Establishments Registration | Telangana Labour Department | Telangana Shops and Commercial Establishments Act | Verified |\n| Goods and Services Tax (GSTIN Registration) | Central Board of Indirect Taxes and Customs (CBIC) & State GST | Central Goods and Services Tax Act, 2017 (Section 22) | Verified |\n"}
+
+event: usage
+data: {"tokens_in": 2048, "tokens_out": 46, "tokens_agents": 1514, "total": 3608, "billable_tokens": 0, "usage_basis": null, "estimated": false, "served_providers": ["fake"], "actual_cost_inr": 0, "model": "sarvam-105b", "provider": "sarvam", "execution_id": "00000000000000000000000000000000", "balance_after": 120000}
+
+event: done
+data: {"status": "done", "agent_status": "done", "provenance": {"evidence": 0, "basis": "general knowledge", "unreadable": []}, "duration_ms": 0, "verified": true, "execution_id": "00000000000000000000000000000000", "content_hash": "200182ec4fe0816472c67c99067922924833d4d80c620cc7dc0021eb3cc644ce", "citations": [], "as_of": null}
+

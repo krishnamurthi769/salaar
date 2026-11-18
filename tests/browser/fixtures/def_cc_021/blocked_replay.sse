@@ -1,0 +1,15 @@
+event: conversation
+data: {"conversation_id": "00000000-0000-0000-0000-000000000000", "title": "Analyse the market for a food delivery startup in Hyderabad with a 5 lakh budget and give me a 90 day plan", "execution_id": "00000000-0000-0000-0000-000000000000"}
+
+event: verification
+data: {"stage": "critic_agent", "verdict": "PASS", "passed": true, "findings_count": 0, "violations": [], "summary": "test", "execution_id": "00000000000000000000000000000000"}
+
+event: verification
+data: {"stage": "answer", "status": "BLOCK", "passed": false, "faithfulness": 0.1, "checked": 3, "unsupported": ["an unsupported claim"], "pii_leaks": [], "scope_ok": true, "execution_id": "00000000000000000000000000000000"}
+
+event: warning
+data: {"code": "critic_blocked_deliverable", "reason": "unsupported_claims", "reasons": ["unsupported_claims"], "message": "SALAAR blocked this answer because 1 of its 3 checked claims are not supported by the sources it was given.", "execution_id": "00000000000000000000000000000000"}
+
+event: done
+data: {"status": "failed_verification", "replayed": true, "execution_id": "00000000-0000-0000-0000-000000000000", "verified": false}
+

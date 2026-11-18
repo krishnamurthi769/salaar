@@ -29,6 +29,9 @@ class IdempotencyDecision:
     status: str  # "acquired", "in_flight", "completed", "payload_mismatch"
     message: str
     execution_id: Optional[str] = None
+    #: DEF-CC-021: what the completed run did (status, verdict, the message it wrote, the notices it showed), so a
+    #: replay can say exactly that. None for a record written before the outcome was stored.
+    outcome: Optional[dict] = None
 
 
 def hash_payload(data: Any) -> str:
@@ -93,15 +96,20 @@ class DistributedIdempotencyGuard:
         execution_id: str,
         payload: Any,
         ttl_seconds: int = 86400,
+        outcome: Optional[dict] = None,
     ) -> None:
-        """Mark execution as completed with durable execution metadata."""
+        """Mark execution as completed with durable execution metadata.
+
+        `outcome` (DEF-CC-021) records what the run did, for an exact replay. Omitted, the record carries none and a
+        replay says the result was not recorded rather than guessing.
+        """
         if not key:
             return
         payload_h = hash_payload(payload)
         if self.redis_client:
-            self._complete_redis(key, execution_id, payload_h, ttl_seconds)
+            self._complete_redis(key, execution_id, payload_h, ttl_seconds, outcome)
         else:
-            self._complete_fs(key, execution_id, payload_h, ttl_seconds)
+            self._complete_fs(key, execution_id, payload_h, ttl_seconds, outcome)
 
     def release(self, key: str) -> None:
         """Release lock upon failure to allow immediate safe client retry."""
@@ -151,20 +159,25 @@ class DistributedIdempotencyGuard:
                     status="completed",
                     message="Request already completed",
                     execution_id=record.get("execution_id"),
+                    outcome=record.get("outcome"),
                 )
             return IdempotencyDecision(allowed=False, status="in_flight", message="Concurrent request in flight")
         except Exception as exc:
             logger.warning("Redis idempotency error; falling back to OS lock: %s", exc)
             return self._acquire_fs(key, payload_h, ttl)
 
-    def _complete_redis(self, key: str, exec_id: str, payload_h: str, ttl: int) -> None:
+    def _complete_redis(self, key: str, exec_id: str, payload_h: str, ttl: int,
+                        outcome: Optional[dict] = None) -> None:
         redis_key = f"idemp:{key}"
-        data = json.dumps({
+        record = {
             "state": "COMPLETED",
             "execution_id": exec_id,
             "hash": payload_h,
             "completed_at": time.time(),
-        })
+        }
+        if outcome is not None:
+            record["outcome"] = outcome
+        data = json.dumps(record)
         try:
             self.redis_client.set(redis_key, data, ex=ttl)
         except Exception as exc:
@@ -201,6 +214,7 @@ class DistributedIdempotencyGuard:
                             status="completed",
                             message="Request already completed",
                             execution_id=record.get("execution_id"),
+                            outcome=record.get("outcome"),
                         )
                     return IdempotencyDecision(allowed=False, status="in_flight", message="Concurrent request in flight")
             except (json.JSONDecodeError, OSError):
@@ -224,16 +238,20 @@ class DistributedIdempotencyGuard:
             logger.error("OS lock open failure: %s", exc)
             return IdempotencyDecision(allowed=True, status="acquired", message="Fallback unconstrained")
 
-    def _complete_fs(self, key: str, exec_id: str, payload_h: str, ttl: int) -> None:
+    def _complete_fs(self, key: str, exec_id: str, payload_h: str, ttl: int,
+                     outcome: Optional[dict] = None) -> None:
         safe_key = "".join(c for c in key if c.isalnum() or c in "-_")
         lock_path = os.path.join(self.lock_dir, f"{safe_key}.lock")
         try:
-            data = json.dumps({
+            record = {
                 "state": "COMPLETED",
                 "execution_id": exec_id,
                 "hash": payload_h,
                 "created_at": time.time(),
-            })
+            }
+            if outcome is not None:
+                record["outcome"] = outcome
+            data = json.dumps(record)
             with open(lock_path, "w", encoding="utf-8") as f:
                 f.write(data)
         except Exception as exc:

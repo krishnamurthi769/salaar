@@ -1,0 +1,15 @@
+event: conversation
+data: {"conversation_id": "00000000-0000-0000-0000-000000000000", "title": "Analyse the market for a food delivery startup in Hyderabad with a 5 lakh budget and give me a 90 day plan", "execution_id": "00000000-0000-0000-0000-000000000000"}
+
+event: token
+data: {"text": "Demand for the idea looks real and the competitive field is thin. Start with a service-first model in one zone, prove the unit economics, then widen. Next action: interview ten potential customers this week.", "provisional": false, "verified": true, "replayed": true, "execution_id": "00000000-0000-0000-0000-000000000000"}
+
+event: verification
+data: {"stage": "critic_agent", "verdict": "WARNING", "passed": true, "findings_count": 1, "violations": [{"rule_id": "NO_BUDGET_SECTION_FOUND", "description": "Could not locate a budget section in the response. Allocation invariants were not evaluated.", "severity": "WARNING"}], "summary": "Critic approved with 1 advisory warning(s).", "execution_id": "00000000000000000000000000000000"}
+
+event: verification
+data: {"stage": "answer", "passed": true, "status": "PASS_WITH_DISCLOSURES", "faithfulness": 0.0, "citation_precision": 1.0, "checked": 3, "unsupported_count": 3, "unsupported": ["Demand for the idea looks real and the competitive field is thin.", "Start with a service-first model in one zone, prove the unit economics, then widen.", "Next action: interview ten potential customers this week."], "pii_leaks": [], "scope_ok": true, "used_sources": false, "notes": ["The answer makes checkable claims but no sources were retrieved."], "unsourced_money": [], "faithfulness_blocked": false, "execution_id": "00000000000000000000000000000000"}
+
+event: done
+data: {"status": "done", "replayed": true, "execution_id": "00000000-0000-0000-0000-000000000000", "verified": true, "citations": []}
+

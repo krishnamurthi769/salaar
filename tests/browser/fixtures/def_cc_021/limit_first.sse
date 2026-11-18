@@ -1,0 +1,9 @@
+event: conversation
+data: {"conversation_id": "00000000-0000-0000-0000-000000000000", "title": "Analyse the market for a food delivery startup in Hyderabad with a 5 lakh budget and give me a 90 day plan", "execution_id": "00000000000000000000000000000000"}
+
+event: limit
+data: {"code": "tokens_exhausted", "message": "You have used your token allowance for the Free plan. Upgrade to keep going.", "balance": 0, "plan": "free", "upgrade_options": [{"plan_code": "pro", "name": "Pro", "price_inr": "999.00", "token_quota": 500000}, {"plan_code": "scale", "name": "Scale", "price_inr": "4999.00", "token_quota": 3000000}]}
+
+event: done
+data: {"status": "limit"}
+

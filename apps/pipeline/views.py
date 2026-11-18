@@ -1,6 +1,7 @@
 """The streaming chat endpoint."""
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Iterator
 
@@ -60,6 +61,57 @@ class AlwaysStream(DefaultContentNegotiation):
 
 def get_pipeline() -> ChatPipeline:
     return ChatPipeline()
+
+
+# ---- DEF-CC-021 (SIGN-18): a replay says exactly what the run said, never more -------------------------------
+#: The events that carry what a founder reads as a run's outcome. They are stored with the idempotency key, so a
+#: same-key retry shows the same block card, out-of-tokens card, error or question as the run itself did.
+REPLAY_NOTICE_EVENTS = ("verification", "warning", "limit", "refusal", "error", "greet", "clarify")
+#: Notices bigger than this are not stored; a replay then says the result was not recorded.
+REPLAY_NOTICES_MAX_BYTES = 32 * 1024
+REPLAY_NOT_RECORDED = ("This request was already handled, but its result wasn't recorded. "
+                       "Ask your question again.")
+
+
+class _OutcomeRecorder:
+    """Watches one run's events and builds the outcome stored with its idempotency key.
+
+    Never the answer text itself: a delivered answer is read back from the database by the id of the message this
+    run wrote (the first assistant message after the ones that existed when the run started).
+    """
+
+    def __init__(self, conversation):
+        from django.db.models import Max
+
+        from apps.conversations.models import Message
+
+        self.conversation = conversation
+        self.seq_before = (Message.objects.filter(conversation=conversation, role="assistant")
+                           .aggregate(seq=Max("seq"))["seq"] or 0)
+        self.done: dict | None = None
+        self.notices: list = []
+
+    def note(self, event: str, data) -> None:
+        if event == "done":
+            self.done = dict(data or {})
+        elif event in REPLAY_NOTICE_EVENTS:
+            self.notices.append([event, data])
+
+    def outcome(self) -> dict:
+        from apps.conversations.models import Message
+
+        done = self.done or {}
+        written = (Message.objects.filter(conversation=self.conversation, role="assistant",
+                                          seq__gt=self.seq_before).order_by("seq").first())
+        # Stored as the client received it (`sse` serialises with default=str).
+        notices = json.loads(json.dumps(self.notices, default=str))
+        if len(json.dumps(notices)) > REPLAY_NOTICES_MAX_BYTES:
+            notices = None
+        outcome = {"status": done.get("status"), "message_id": str(written.id) if written else None,
+                   "notices": notices}
+        if "verified" in done:
+            outcome["verified"] = done["verified"]
+        return outcome
 
 
 class ChatView(APIView):
@@ -124,7 +176,7 @@ class ChatView(APIView):
                     status=status.HTTP_409_CONFLICT,
                 )
             if decision.status == "completed":
-                return self._replay(decision.execution_id, user)
+                return self._replay(decision.execution_id, user, decision.outcome)
             # status == "acquired" → we own this execution; fall through.
 
         org = org_for(request)
@@ -168,6 +220,8 @@ class ChatView(APIView):
                 "execution_id": exec_id,
             })
             finished = False
+            # DEF-CC-021: what this run shows the founder, kept so a same-key retry shows exactly the same.
+            recorder = _OutcomeRecorder(conversation) if idempotency_key else None
             try:
                 for event, data in pipeline.run(message, owner=user,
                                                 only_agents=only_agents, depth=depth, language=language,
@@ -175,6 +229,8 @@ class ChatView(APIView):
                                                 correlation_id=correlation_id,
                                                 attachments=attachments,
                                                 idem_key=str(idempotency_key) if idempotency_key else None):
+                    if recorder is not None:
+                        recorder.note(event, data)
                     yield sse(event, data)
                 finished = True
             except Exception:  # noqa: BLE001 - never leak a stack trace into the stream
@@ -192,8 +248,10 @@ class ChatView(APIView):
                 # client disconnect releases the key, leaving the request safely retryable.
                 if idempotency_key:
                     if finished:
-                        # Store the conversation id so a replay can reconstruct the answer.
-                        idempotency_guard.complete(str(idempotency_key), str(conversation.id), idem_payload)
+                        # Store the conversation id and what the run did (DEF-CC-021), so a replay says exactly
+                        # that: the run's own message, its own status and verdict, the notices it showed.
+                        idempotency_guard.complete(str(idempotency_key), str(conversation.id), idem_payload,
+                                                   outcome=recorder.outcome())
                     else:
                         idempotency_guard.release(str(idempotency_key))
 
@@ -204,13 +262,24 @@ class ChatView(APIView):
             response["X-Request-ID"] = correlation_id
         return response
 
-    def _replay(self, conversation_id, user) -> StreamingHttpResponse:
-        """Replay a completed request's committed answer without re-executing or
-        re-charging. The owner is enforced, so one user cannot replay another's result.
+    def _replay(self, conversation_id, user, outcome=None) -> StreamingHttpResponse:
+        """Replay a completed request without re-executing or re-charging. The owner is enforced, so one user cannot
+        replay another's result.
+
+        DEF-CC-021 (SIGN-18): the replay says exactly what the run said, never more. Only a run whose own `done` said
+        `verified: true`, and which wrote its answer, is replayed with its text and `verified: true`. Every other run
+        replays its notices (the block card, the out-of-tokens card, the error, the question) and its own status; never
+        another turn's message. A record without an outcome says so.
         """
         from apps.conversations.models import Conversation, Message
 
         conv = Conversation.objects.filter(id=conversation_id, user=user).first()
+
+        def not_recorded() -> Iterator[str]:
+            yield sse("error", {"code": "replay_outcome_not_recorded", "message": REPLAY_NOT_RECORDED,
+                                "retryable": False, "execution_id": str(conv.id)})
+            yield sse("done", {"status": "failed", "verified": False, "replayed": True,
+                               "execution_id": str(conv.id)})
 
         def stream() -> Iterator[str]:
             if conv is None:
@@ -222,17 +291,37 @@ class ChatView(APIView):
                 "title": conv.title,
                 "execution_id": str(conv.id),
             })
-            last = (Message.objects.filter(conversation=conv, role="assistant")
-                    .order_by("-created_at", "-id").first())
-            if last and last.content:
+            if not (isinstance(outcome, dict) and outcome.get("status")
+                    and isinstance(outcome.get("notices"), list)):
+                yield from not_recorded()
+                return
+            delivered = outcome["status"] == "done" and outcome.get("verified") is True
+            answer = None
+            if delivered:
+                answer = (Message.objects.filter(id=outcome.get("message_id"), conversation=conv,
+                                                 role="assistant").first()
+                          if outcome.get("message_id") else None)
+                if answer is None or not answer.content:
+                    yield from not_recorded()
+                    return
                 yield sse("token", {
-                    "text": last.content,
+                    "text": answer.content,
                     "provisional": False,
                     "verified": True,
                     "replayed": True,
                     "execution_id": str(conv.id),
                 })
-            yield sse("done", {"status": "done", "replayed": True, "execution_id": str(conv.id)})
+            for event, data in outcome["notices"]:
+                yield sse(event, data)
+            done = {"status": outcome["status"], "replayed": True, "execution_id": str(conv.id)}
+            if "verified" in outcome:
+                # Never more than the run said: only a delivered answer is replayed as verified.
+                done["verified"] = delivered
+            if delivered:
+                done["citations"] = answer.citations or []
+                if answer.as_of:
+                    done["as_of"] = answer.as_of.date().isoformat()
+            yield sse("done", done)
 
         response = StreamingHttpResponse(stream(), content_type="text/event-stream")
         response["Cache-Control"] = "no-cache"
