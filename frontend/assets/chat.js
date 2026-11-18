@@ -1025,6 +1025,36 @@ function renderRefusal(article, data) {
     </div>`;
 }
 
+/**
+ * DEF-CC-030 (reopened, SIGN-22): the block card. Its first sentence is the cause the server recorded (the
+ * `critic_blocked_deliverable` warning's message, DEF-CC-030 `c5ee37f`); until that arrives it says only that the
+ * gate blocked the answer. It never states a cause the checker did not find, and never shows the execution id, which
+ * stays in the server logs and in the answer's `data-execution-id`.
+ */
+function renderBlockCard(answer, { financial = false, cause = null, violations = [] } = {}) {
+  answer._blockCard = { financial, cause, violations };
+  const title = financial
+    ? "&#9888; Deliverable Blocked — Financial Invariant Contradiction"
+    : "&#9888; Deliverable Blocked — Verification Gate";
+  const first = cause ? escapeHtml(cause) : "SALAAR's verification gate blocked this answer.";
+  const findings = violations.length
+    ? `<p style="margin:0.6rem 0 0 0; font-size:0.85rem; color:#333333;">What the checker found:</p>
+       <ul style="margin:0.3rem 0 0 1.2rem; color:#A83210; font-size:0.85rem; line-height:1.5;">
+         ${violations.map((v) => `<li><strong>${escapeHtml(v.rule_id || v.rule || "Finding")}</strong>: ${escapeHtml(v.description || v.detail || "")}</li>`).join("")}
+       </ul>`
+    : "";
+  bubble(answer).innerHTML = `
+    <div class="invariant-blocked-card" style="border: 2px solid #C85A32; background: #FFF7F5; padding: 1.2rem; border-radius: 8px; margin: 0.5rem 0;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.6rem;">
+        <span style="font-weight:700; color:#A83210; font-size:1.05rem;">${title}</span>
+        <span style="background:#FCEBE6; color:#A83210; padding:2px 8px; border-radius:10px; font-size:0.75rem; font-weight:700;">FAIL-CLOSED</span>
+      </div>
+      <p data-role="cause" style="margin:0; font-size:0.9rem; color:#333333;">${first}</p>
+      ${findings}
+    </div>
+  `;
+}
+
 function renderNotice(article, message) {
   const note = document.createElement("p");
   note.className = "answer-notice";
@@ -1571,34 +1601,7 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
                 (v.severity === "ERROR" || !v.severity) &&
                 String(v.rule_id || "").match(/BUDGET|TOTAL|PERCENTAGE|CONTRADICTION|RUNWAY|NEGATIVE|SUM/)
               );
-              const cardTitle = hasFinancialViolation
-                ? "&#9888; Deliverable Blocked — Financial Invariant Contradiction"
-                : "&#9888; Deliverable Blocked — Verification Invariant Violation";
-              const cardDesc = hasFinancialViolation
-                ? "SALAAR's financial validator blocked release of this deliverable because internal mathematical contradictions or irreconcilable totals were detected. To protect your capital, mathematically inconsistent figures are never released."
-                : "SALAAR's verification gate blocked release of this deliverable due to critical policy, geographic, or statutory invariant violations.";
-
-              const violationsHtml = violations.length
-                ? `<ul style="margin:0.5rem 0 0 1.2rem; color:#A83210; font-size:0.85rem; line-height:1.5;">
-                     ${violations.map((v) => `<li><strong>${escapeHtml(v.rule_id || 'INVARIANT')}</strong>: ${escapeHtml(v.description || '')}</li>`).join('')}
-                   </ul>`
-                : `<p style="margin:0.4rem 0 0 0; color:#A83210; font-size:0.85rem;">${escapeHtml(data.summary || 'Critical invariants were violated.')}</p>`;
-
-              bubble(answer).innerHTML = `
-                <div class="invariant-blocked-card" style="border: 2px solid #C85A32; background: #FFF7F5; padding: 1.2rem; border-radius: 8px; margin: 0.5rem 0;">
-                  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.6rem;">
-                    <span style="font-weight:700; color:#A83210; font-size:1.05rem;">${cardTitle}</span>
-                    <span style="background:#FCEBE6; color:#A83210; padding:2px 8px; border-radius:10px; font-size:0.75rem; font-weight:700;">FAIL-CLOSED</span>
-                  </div>
-                  <p style="margin:0; font-size:0.9rem; color:#333333;">
-                    ${cardDesc}
-                  </p>
-                  ${violationsHtml}
-                  <div style="margin-top:0.8rem; font-size:0.8rem; color:#777777;">
-                    Execution ID: <code>${escapeHtml(data.execution_id || state.activeExecutionId || 'unknown')}</code>
-                  </div>
-                </div>
-              `;
+              renderBlockCard(answer, { financial: hasFinancialViolation, violations });
               // Stage 7 failed: the specialists ran, but the Critic or Financial Invariants blocked release.
               if (agents) {
                 settleSpecialists(agents, ranSpecialist, plannedAgents);
@@ -1738,8 +1741,20 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
             break;
           }
           case "warning": {
-            // A degraded step, not a failed request. Say so quietly, next to the answer.
-            renderNotice(answer, data.message ?? "Part of this answer could not be prepared.");
+            if (data?.code === "critic_blocked_deliverable" && data.message) {
+              // DEF-CC-030 (reopened): the recorded cause leads the card, once. Financial only when the cause is.
+              const reasons = Array.isArray(data.reasons) ? data.reasons : [];
+              const prior = answer._blockCard || {};
+              renderBlockCard(answer, {
+                financial: reasons.length ? reasons.includes("mathematical_contradiction") : Boolean(prior.financial),
+                cause: data.message,
+                violations: prior.violations || data.violations || [],
+              });
+              answer.dataset.verificationStatus = "failed";
+            } else {
+              // A degraded step, not a failed request. Say so quietly, next to the answer.
+              renderNotice(answer, data.message ?? "Part of this answer could not be prepared.");
+            }
             // DEF-CC-041 Part C: a block's real causes arrive here, after the verification event titled the stage.
             const blocked = data?.code === "critic_blocked_deliverable" ? blockStageTitle(data.reasons) : null;
             if (blocked && agents) wtStage(agents, "verification", { state: "failed", ...blocked });
