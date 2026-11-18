@@ -1937,3 +1937,75 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; border: 1
   border: 1px solid #DADCE0 !important;
 }
 
+/* The coordinator's reason for the plan, in the work timeline (HOLD-01 option D; the team picker stays held). */
+.agents-reason {
+  margin: 4px 0 2px; font-size: 11.5px; line-height: 1.45;
+  color: var(--dim, #6b6256); font-style: italic;
+}
+
+/* ---- Work-story timeline · Phase 2C -----------------------------------------
+   The story of a run: who took responsibility, what each specialist did, whether it
+   was verified. A quiet vertical timeline with an honest status on every row. */
+.worktimeline .wt-stages { list-style: none; margin: 8px 0 0; padding: 0; }
+.wt-stage {
+  position: relative;
+  display: grid; grid-template-columns: 18px 1fr auto; gap: 10px; align-items: start;
+  padding: 7px 0 7px 2px;
+}
+/* The connecting spine. */
+.wt-stage::before {
+  content: ""; position: absolute; left: 8px; top: 20px; bottom: -7px; width: 1.5px;
+  background: var(--line, #e5ddcd);
+}
+.wt-stage:last-child::before { display: none; }
+
+.wt-dot {
+  width: 11px; height: 11px; border-radius: 50%; margin-top: 3px; margin-left: 2px;
+  background: var(--surface, #fff); border: 2px solid var(--line, #cfc6b4); z-index: 1;
+}
+.wt-dot.sm { width: 8px; height: 8px; }
+.wt-stage.completed > .wt-dot { background: #008484; border-color: #008484; }
+.wt-stage.running > .wt-dot { background: #E8A33D; border-color: #E8A33D; animation: wtpulse 1.2s ease-in-out infinite; }
+.wt-stage.failed > .wt-dot { background: #C04824; border-color: #C04824; }
+.wt-stage.awaiting > .wt-dot { background: #fff; border-color: #E8A33D; box-shadow: 0 0 0 3px rgba(232,163,61,.2); }
+.wt-stage.cancelled > .wt-dot, .wt-stage.skipped > .wt-dot { background: var(--bg-2, #eee); border-color: var(--line, #cfc6b4); }
+@keyframes wtpulse { 0%,100% { box-shadow: 0 0 0 0 rgba(232,163,61,.4);} 50% { box-shadow: 0 0 0 4px rgba(232,163,61,0);} }
+
+.wt-body { min-width: 0; }
+.wt-title { font-size: 12.5px; font-weight: 600; color: var(--ink, #1a1410); display: block; }
+.wt-stage.skipped .wt-title, .wt-stage.cancelled .wt-title { color: var(--dim, #9a917f); font-weight: 500; }
+.wt-detail { display: block; font-size: 11px; line-height: 1.45; color: var(--dim, #6b6256); margin-top: 2px; }
+
+.wt-state {
+  font-size: 9.5px; text-transform: uppercase; letter-spacing: .03em; white-space: nowrap;
+  color: var(--dim, #9a917f); margin-top: 3px;
+}
+.wt-stage.completed > .wt-state { color: #0b6b6b; }
+.wt-stage.running > .wt-state { color: #a86a12; }
+.wt-stage.failed > .wt-state { color: #b3261e; }
+.wt-stage.awaiting > .wt-state { color: #a86a12; font-weight: 700; }
+.wt-stage.cancelled > .wt-state { color: #b3261e; }
+
+/* Specialist substeps (execution + results) nested under the specialists stage. */
+.wt-subs { list-style: none; margin: 7px 0 2px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.wt-sub { display: grid; grid-template-columns: 14px 1fr auto; gap: 8px; align-items: start; }
+.wt-sub .wt-dot { margin-top: 2px; }
+.wt-sub.completed .wt-dot { background: #008484; border-color: #008484; }
+.wt-sub.running .wt-dot { background: #E8A33D; border-color: #E8A33D; }
+.wt-sub.failed .wt-dot { background: #C04824; border-color: #C04824; }
+.wt-sub.awaiting .wt-dot { background: #fff; border-color: #E8A33D; box-shadow: 0 0 0 2px rgba(232,163,61,.25); }
+.wt-sub.planned .wt-dot { opacity: .6; }
+.wt-sub-title { font-size: 11.5px; color: var(--ink, #1a1410); }
+.wt-sub-state { font-size: 9px; text-transform: uppercase; letter-spacing: .03em; color: var(--dim, #9a917f); white-space: nowrap; }
+.wt-sub.awaiting .wt-sub-state { color: #a86a12; font-weight: 700; }
+
+/* Tool chips reused inside substeps. */
+.wt-sub .agents-tools { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.wt-sub .agents-tools .tool {
+  font-size: 10px; padding: 1px 6px; border-radius: 5px; background: var(--bg-2, #f0eadd); color: var(--ink, #1a1410);
+}
+.wt-sub .agents-tools .tool.error { background: rgba(192,72,36,.12); color: #8a3415; }
+
+/* A restored (historical) panel is visually quieter, never "live". */
+.worktimeline[data-historical="true"] { opacity: .92; }
+.worktimeline[data-historical="true"] .agents-summary { color: var(--dim, #9a917f); font-style: italic; }

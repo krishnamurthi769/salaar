@@ -339,17 +339,28 @@ function textNode(article) {
   return node;
 }
 
-function addAgentPanel() {
+function addAgentPanel({ historical = false } = {}) {
   const panel = document.createElement("section");
   panel.className = "agents";
   panel.setAttribute("aria-label", "Agent activity");
+  panel.className = "agents worktimeline";
+  panel.setAttribute("aria-label", "How SALAAR worked on this");
   panel.innerHTML = `
     <div class="agents-head">
-      <span class="tag signal">agents</span>
+      <span class="tag signal">how this was done</span>
       <span class="agents-summary" data-role="summary">working…</span>
     </div>
-    <ol class="agents-list" data-role="list"></ol>`;
+    <p class="agents-reason" data-role="reason" hidden></p>
+    <ol class="wt-stages" data-role="stages"></ol>
+    <ol class="agents-list" data-role="list" hidden></ol>`;
   els.transcript.appendChild(panel);
+  // We genuinely have the request, so stage one is real and complete from the outset.
+  wtStage(panel, "received", { state: "completed", title: "SALAAR received your request" });
+  // A live run opens with the coordinator analysing; a restored (historical) panel never
+  // shows anything as running, so it can't be mistaken for a task happening now.
+  if (!historical) {
+    wtStage(panel, "analyzing", { state: "running", title: "Coordinator is analysing and planning" });
+  }
   return panel;
 }
 
@@ -427,6 +438,151 @@ function renderStep(panel, data) {
   panel.querySelector('[data-role="summary"]').textContent = failed
     ? `${failed} step${failed > 1 ? "s" : ""} failed`
     : "working…";
+}
+
+/* ---- The work-story timeline (Phase 2C) ------------------------------------
+   Tells the story of a run in the user's terms — who took responsibility, what each
+   specialist did, whether it was verified — mapped strictly to real backend events.
+   A stage is only shown once its event arrives; nothing here invents progress. */
+
+const WT_ORDER = ["received", "analyzing", "selected", "delegated", "specialists",
+                  "verification", "delivered"];
+
+const WT_STATE = {
+  planned:   { label: "planned", cls: "planned" },
+  running:   { label: "working", cls: "running" },
+  completed: { label: "done", cls: "completed" },
+  failed:    { label: "failed", cls: "failed" },
+  skipped:   { label: "skipped", cls: "skipped" },
+  awaiting:  { label: "awaiting approval", cls: "awaiting" },
+};
+
+/** Who each worker is and what they do, in a founder's words (not node ids). */
+const WORKER_STORY = {
+  retrieval: "Research Agent gathered market evidence",
+  analysis: "Finance Agent worked through the numbers",
+  strategy: "Strategy Agent sequenced the plan",
+  marketing: "Marketing Agent proposed experiments",
+  legal: "Legal & Compliance Agent checked the rules",
+  operations: "Operations Agent planned delivery",
+  product: "Product Agent shaped the roadmap",
+  critic: "Critic reviewed the work",
+};
+
+function wtGroup(agent) {
+  const kind = agent === "critic" ? "verify" : "specialist";
+  return kind;
+}
+
+/**
+ * DEF-CC-041 Part C: the title of a blocked verification stage, from the causes the server already sends
+ * (DEF-CC-030: `reasons` on the `critic_blocked_deliverable` warning). The critic is named only when the critic
+ * failed; a money figure or claims held back by the answer check are named as such. Display only: it never decides
+ * a block. Returns null for other causes, which keep the title already shown.
+ */
+function blockStageTitle(reasons) {
+  const r = new Set(Array.isArray(reasons) ? reasons : []);
+  if (r.has("mathematical_contradiction")) {
+    return { title: "Financial invariants blocked the result",
+             detail: "Financial invariants were violated — nothing was released." };
+  }
+  if (r.has("invariant_violation")) {
+    return { title: "Critic blocked the result", detail: "Verification invariants were violated — nothing was released." };
+  }
+  if (r.has("unsourced_money")) {
+    return { title: "SALAAR's checker held back a figure it could not find in your documents",
+             detail: "Nothing was released." };
+  }
+  if (r.has("unsupported_claims")) {
+    return { title: "SALAAR's checker found claims your documents do not support", detail: "Nothing was released." };
+  }
+  return null;
+}
+
+/**
+ * DEF-CC-041 Part D: settle the specialists stage from what actually ran. "Specialists did the work" only after a
+ * specialist reported; "No specialists needed" when the plan named none (a narrow document lookup); otherwise left
+ * as it is.
+ */
+function settleSpecialists(panel, ranSpecialist, plannedAgents) {
+  if (ranSpecialist) wtStage(panel, "specialists", { state: "completed", title: "Specialists did the work" });
+  else if (Array.isArray(plannedAgents) && plannedAgents.length === 0) {
+    wtStage(panel, "specialists", { state: "skipped", title: "No specialists needed",
+      detail: "This answer needed no specialist agents." });
+  }
+}
+
+/** Upsert one stage of the story. `state` is one of WT_STATE; detail is optional prose. */
+function wtStage(panel, key, { state = "planned", title, detail } = {}) {
+  const host = panel?.querySelector('[data-role="stages"]');
+  if (!host) return null;
+  const st = WT_STATE[state] ?? WT_STATE.planned;
+  let li = host.querySelector(`[data-stage="${CSS.escape(key)}"]`);
+  if (!li) {
+    li = document.createElement("li");
+    li.className = "wt-stage";
+    li.dataset.stage = key;
+    li.innerHTML = `
+      <span class="wt-dot" aria-hidden="true"></span>
+      <span class="wt-body">
+        <b class="wt-title"></b>
+        <span class="wt-detail" hidden></span>
+        <ol class="wt-subs" data-role="subs" hidden></ol>
+      </span>
+      <span class="wt-state" data-role="state"></span>`;
+    // Insert in canonical order so the story always reads top-to-bottom.
+    const pos = WT_ORDER.indexOf(key);
+    const after = [...host.children].find((c) => WT_ORDER.indexOf(c.dataset.stage) > pos);
+    host.insertBefore(li, after ?? null);
+  }
+  li.dataset.state = st.cls;
+  li.className = `wt-stage ${st.cls}`;
+  if (title !== undefined) li.querySelector(".wt-title").textContent = title;
+  const detailEl = li.querySelector(".wt-detail");
+  if (detail !== undefined) {
+    detailEl.textContent = detail;
+    detailEl.hidden = !detail;
+  }
+  li.querySelector('[data-role="state"]').textContent = st.label;
+  return li;
+}
+
+/** Upsert one specialist's row under the "specialists" stage — this is both "execution
+ *  started" (running) and "results received" (completed, with the tools that ran). */
+function wtSub(panel, node, { state = "running", tools } = {}) {
+  const stage = wtStage(panel, "specialists");
+  if (!stage) return;
+  const subs = stage.querySelector('[data-role="subs"]');
+  subs.hidden = false;
+  const st = WT_STATE[state] ?? WT_STATE.running;
+  let li = subs.querySelector(`[data-node="${CSS.escape(String(node))}"]`);
+  const prevTools = li?.querySelector(".agents-tools")?.outerHTML ?? "";
+  const toolHtml = (tools && toolChips(tools)) || prevTools;
+  const story = WORKER_STORY[node] ?? `${node} worked`;
+  if (!li) {
+    li = document.createElement("li");
+    li.dataset.node = node;
+    subs.appendChild(li);
+  }
+  li.className = `wt-sub ${st.cls}`;
+  li.innerHTML = `
+    <span class="wt-dot sm" aria-hidden="true"></span>
+    <span class="wt-sub-body"><span class="wt-sub-title">${escapeHtml(story)}</span>${toolHtml}</span>
+    <span class="wt-sub-state">${escapeHtml(st.label)}</span>`;
+}
+
+/** Flip any still-running stage/substep to a terminal state (skipped). */
+function wtFinalizeOpen(panel, state) {
+  panel?.querySelectorAll('.wt-stage.running, .wt-stage.awaiting').forEach((li) => {
+    const st = WT_STATE[state] ?? WT_STATE.skipped;
+    li.dataset.state = st.cls; li.className = `wt-stage ${st.cls}`;
+    li.querySelector('[data-role="state"]').textContent = st.label;
+  });
+  panel?.querySelectorAll('.wt-sub.running, .wt-sub.awaiting').forEach((li) => {
+    const st = WT_STATE[state] ?? WT_STATE.skipped;
+    li.className = `wt-sub ${st.cls}`;
+    const s = li.querySelector(".wt-sub-state"); if (s) s.textContent = st.label;
+  });
 }
 
 function renderCitations(article, citations) {
@@ -935,6 +1091,23 @@ function setStatus(text) {
 
 let roster = [];
 
+/** Show the coordinator's stated reason for this plan. Never manufactured: with no reason, the line stays hidden. */
+function surfaceReason(panel, data) {
+  const el = panel?.querySelector('[data-role="reason"]');
+  if (!el) return;
+  const text = data && typeof data.reason === "string" && data.reason.trim()
+    ? `Coordinator's reason: ${data.reason.trim()}` : "";
+  el.textContent = text;
+  el.hidden = !text;
+}
+
+/** HOLD-01 header fix: when a run ends, the panel's header states how it ended ("blocked", "failed", "stopped"),
+ *  never an in-progress label such as "working…" or "plan · …". */
+function settleHeader(panel, text) {
+  const summary = panel?.querySelector('[data-role="summary"]');
+  if (summary) summary.textContent = text;
+}
+
 function showRoster(agents, active) {
   roster = agents ?? roster;
   if (els.rail && roster.length) renderAgentsRail(els.rail, roster, active ?? []);
@@ -1271,6 +1444,8 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
   let answerText = "";
   let agents = null;
   let firstTokenSeen = false;
+  // DEF-CC-041 Part D: the timeline claims only what this run actually reported.
+  let ranSpecialist = false, ranCritic = false, plannedAgents = null;
 
   state.controller = new AbortController();
   // One stable key per submission, so a transport-level retry of this exact send is
@@ -1318,13 +1493,38 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
               agents.querySelector('[data-role="summary"]').textContent =
                 `plan · ${data.agents.join(", ")}`;
             }
+            surfaceReason(agents, data);
+            plannedAgents = Array.isArray(data.agents) ? data.agents : null;
+            // Stages 2-3: the coordinator analysed and chose the specialists. The reason
+            // is the coordinator's own, surfaced above; it is never a specialist executing.
+            wtStage(agents, "analyzing", { state: "completed",
+              title: "Coordinator analysed and planned the work",
+              detail: data.task_category ? `Classified as ${String(data.task_category).toLowerCase().replace(/_/g, " ")}.` : "" });
+            if (data.agents?.length) {
+              const names = data.agents.map((w) => (WORKER_STORY[w] || w).split(" ").slice(0, 2).join(" ")).join(", ");
+              wtStage(agents, "selected", { state: "completed",
+                title: "Coordinator selected the specialists",
+                detail: `Chose: ${names}.` });
+            }
             break;
           case "step":
             agents = agents ?? addAgentPanel();
-            renderStep(agents, data);
             markAgent(data.node, data.status === "failed" ? "failed"
                                 : data.status === "done" ? "done" : "running");
-            // Say who is working, in words — the panel shows the trace, this shows now.
+            // Drive the work-story timeline from the real step. The coordinator's "plan"
+            // node and the "finalize"/"run" bookkeeping nodes are not specialists.
+            if (data.node === "critic") ranCritic = true;
+            if (["retrieval", "analysis", "strategy", "marketing", "legal", "operations", "product"].includes(data.node)) ranSpecialist = true;
+            if (data.node === "critic") {
+              wtStage(agents, "verification", {
+                state: data.status === "failed" ? "failed" : data.status === "done" ? "completed" : "running",
+                title: "Critic reviewed the work" });
+            } else if (["retrieval", "analysis", "strategy", "marketing", "legal", "operations", "product"].includes(data.node)) {
+              wtStage(agents, "specialists", { state: "running", title: "Specialists did the work" });
+              wtSub(agents, data.node, {
+                state: data.status === "failed" ? "failed" : data.status === "done" ? "completed" : "running",
+                tools: data.tools });
+            }
             if (data.status !== "failed") {
               showThinking(data.node === "run" ? "finalize" : data.node);
             }
@@ -1339,10 +1539,21 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
             }
             if (Array.isArray(data.workers) && data.workers.length) {
               showRoster(data.workers, data.workers);
+              agents = agents ?? addAgentPanel();
+              // Stage 4: the coordinator delegated real tasks to named workers.
+              const names = data.workers.map((w) => (WORKER_STORY[w] || w).split(" ").slice(0, 2).join(" ")).join(", ");
+              wtStage(agents, "delegated", { state: "completed",
+                title: "Tasks delegated to the specialists", detail: `Assigned to: ${names}.` });
+              // Stages 5-6 begin: each worker is planned until its step reports in.
+              wtStage(agents, "specialists", { state: "running", title: "Specialists did the work" });
+              data.workers.forEach((w) => {
+                if (w !== "critic") wtSub(agents, w, { state: "planned" });
+              });
             }
             break;
           }
           case "verification": {
+            if (data && data.stage === "critic_agent") ranCritic = true;
             if (data && data.execution_id) {
               state.activeExecutionId = data.execution_id;
               answer.dataset.executionId = data.execution_id;
@@ -1388,11 +1599,32 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
                   </div>
                 </div>
               `;
+              // Stage 7 failed: the specialists ran, but the Critic or Financial Invariants blocked release.
+              if (agents) {
+                settleSpecialists(agents, ranSpecialist, plannedAgents);
+                wtStage(agents, "verification", {
+                  state: "failed",
+                  title: hasFinancialViolation ? "Financial invariants blocked the result" : "Critic blocked the result",
+                  detail: hasFinancialViolation
+                    ? "Financial invariants were violated — nothing was released."
+                    : "Verification invariants were violated — nothing was released."
+                });
+              }
             } else if (data && (data.passed === true || data.status === "PASS")) {
               answer.dataset.verificationStatus = "verified";
               answer.dataset.provisional = "false";
               setStatus("Verified");
               if (answerText.trim()) paintAnswer(answer, answerText, true);
+              if (agents) {
+                // A Critic WARNING is advisory (it arrives with passed: true): the timeline never calls it verified.
+                const advisory = data.verdict === "WARNING" || data.status === "WARNING";
+                settleSpecialists(agents, ranSpecialist, plannedAgents);
+                wtStage(agents, "verification", {
+                  state: "completed",
+                  title: advisory ? "Advisory — check these"
+                    : ranCritic ? "Critic verified the work" : "SALAAR's checker verified the answer"
+                });
+              }
             }
             break;
           }
@@ -1505,10 +1737,14 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
             setStatus("Waiting for your answer");
             break;
           }
-          case "warning":
+          case "warning": {
             // A degraded step, not a failed request. Say so quietly, next to the answer.
             renderNotice(answer, data.message ?? "Part of this answer could not be prepared.");
+            // DEF-CC-041 Part C: a block's real causes arrive here, after the verification event titled the stage.
+            const blocked = data?.code === "critic_blocked_deliverable" ? blockStageTitle(data.reasons) : null;
+            if (blocked && agents) wtStage(agents, "verification", { state: "failed", ...blocked });
             break;
+          }
           case "limit":
             renderUpgrade(answer, data);
             setStatus("Out of tokens");
@@ -1520,6 +1756,14 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
           case "approval_required":
             renderApprovalCard(answer, data);
             setStatus("Action approval required");
+            // A tool paused for human approval is NEVER shown as completed. The stage and
+            // the specialist waiting on it are marked "awaiting approval" until decided.
+            if (agents) {
+              wtStage(agents, "specialists", { state: "awaiting",
+                title: "Specialists did the work",
+                detail: data.tool ? `Waiting for you to approve: ${String(data.tool)}${data.reason ? ` — ${String(data.reason)}` : ""}` : "Waiting for your approval." });
+              if (data.node) wtSub(agents, data.node, { state: "awaiting" });
+            }
             break;
           case "usage":
             if (data.actual_cost_inr !== undefined) {
@@ -1543,6 +1787,16 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
               answerText = "";
               setStatus(data.status === "failed_verification" ? "Failed Verification" : "Failed");
               if (!answer.dataset.verificationStatus) answer.dataset.verificationStatus = "failed";
+              if (agents) {
+                // Stages with no evidence are left unresolved, not invented as progress.
+                wtFinalizeOpen(agents, "skipped");
+                wtStage(agents, "delivered", {
+                  state: "failed",
+                  title: data.status === "failed_verification" ? "Blocked before delivery" : "Could not complete",
+                  detail: data.status === "failed_verification"
+                    ? "The result failed verification and was not released." : "" });
+                settleHeader(agents, data.status === "failed_verification" ? "blocked" : "failed");
+              }
               break;
             }
             if (answerText.trim()) paintAnswer(answer, answerText, true);
@@ -1556,6 +1810,18 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
                 summary.textContent = data.agent_status === "done"
                   ? "verified"
                   : `agents ${data.agent_status}`;
+              }
+              // Stage 8: delivered. If specialists are still shown running (no separate
+              // verification event arrived), settle them — the run finished.
+              const spec = agents.querySelector('.wt-stage[data-stage="specialists"]');
+              if (spec && spec.dataset.state === "running") {
+                wtStage(agents, "specialists", { state: "completed", title: "Specialists did the work" });
+              }
+              wtStage(agents, "delivered", { state: "completed", title: "Answer delivered",
+                detail: data.agent_status === "done" ? "Verified and complete." : "" });
+              const verificationTitle = agents.querySelector('.wt-stage[data-stage="verification"] .wt-title');
+              if (verificationTitle && verificationTitle.textContent === "Advisory — check these") {
+                settleHeader(agents, "advisory");
               }
             }
             const DONE_LABEL = {
@@ -1585,6 +1851,11 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
             answer.dataset.provisional = "false";
             renderError(answer, data);
             setStatus("Failed");
+            if (agents) {
+              wtFinalizeOpen(agents, "skipped");
+              wtStage(agents, "delivered", { state: "failed", title: "Could not complete" });
+              settleHeader(agents, "failed");
+            }
             break;
           default:
             break;
@@ -1601,6 +1872,13 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
     if (error?.name === "AbortError") {
       setStatus("Stopped");
       bubble(answer).innerHTML = '<p class="muted">Stopped.</p>';
+      // Settle THIS run's panel. (Looking it up on the page found the first panel — an
+      // earlier turn's — and left the current run's stages spinning forever.)
+      if (agents) {
+        wtFinalizeOpen(agents, "skipped");
+        wtStage(agents, "delivered", { state: "failed", title: "Run stopped by user" });
+        settleHeader(agents, "stopped");
+      }
     } else if (error instanceof ApiError) {
       renderError(answer, error);
       setStatus("Failed");
@@ -1720,25 +1998,39 @@ async function openConversation(id) {
   // otherwise the same conversation reads "verified" live and empty after a reload.
   const answered = messages.filter((m) => m.role === "assistant");
   if (answered.length) {
-    const panel = addAgentPanel();
+    const panel = addAgentPanel({ historical: true });
+    panel.dataset.historical = "true";
     const summary = panel.querySelector('[data-role="summary"]');
     if (summary) {
       summary.textContent = "from earlier";
       summary.title = "This answer was produced earlier in the conversation.";
     }
-    // Restore the real tools that ran, so a reloaded thread shows execution, not a blank.
+    // Restore the real tools that actually ran (owner-scoped, from the agent-activity
+    // endpoint) — truthful execution history, not a re-run.
     const activity = await agentActivity(id);
     const ranTools = activity.flatMap((entry) => entry.tools || []);
     if (ranTools.length) {
-      const list = panel.querySelector('[data-role="list"]');
-      const item = document.createElement("li");
-      item.className = "agents-item done";
-      item.innerHTML = `
-        <span class="agents-dot done" aria-hidden="true"></span>
-        <span class="agents-node">Tools that ran</span>
-        <span class="agents-state">done</span>
-        ${toolChips(ranTools)}`;
-      list.appendChild(item);
+      wtStage(panel, "specialists", { state: "completed", title: "Specialists did the work" });
+      const stage = panel.querySelector('.wt-stage[data-stage="specialists"] [data-role="subs"]');
+      if (stage) {
+        stage.hidden = false;
+        const li = document.createElement("li");
+        li.className = "wt-sub completed";
+        li.innerHTML = `
+          <span class="wt-dot sm" aria-hidden="true"></span>
+          <span class="wt-sub-body"><span class="wt-sub-title">Tools that ran</span>${toolChips(ranTools)}</span>
+          <span class="wt-sub-state">done</span>`;
+        stage.appendChild(li);
+      }
+    }
+    // DEF-CC-010: the last stage says what happened to the last answer, never "delivered" for a blocked one.
+    const last = String(answered[answered.length - 1].content ?? "");
+    if (last.startsWith("[DELIVERABLE BLOCKED")) {
+      wtStage(panel, "delivered", { state: "failed", title: "Blocked before delivery (earlier)" });
+    } else if (last.startsWith("[GENERATION INTERRUPTED")) {
+      wtStage(panel, "delivered", { state: "failed", title: "Could not complete (earlier)" });
+    } else {
+      wtStage(panel, "delivered", { state: "completed", title: "Answer delivered earlier" });
     }
   }
 
