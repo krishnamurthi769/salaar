@@ -272,7 +272,12 @@ def retrieve_attachment_segments(
 
 
 def build_multi_document_context(evidence: list[Evidence], query: str = "") -> str:
-    """Formats retrieved evidence into a clear, structured multi-document context block for the model."""
+    """The instructions for answering across the attached documents, and which files and places the excerpts are from.
+
+    DEF-CC-037 (SIGN-18, Option A): the excerpts' TEXT is not repeated here. The same excerpts already reach the model
+    once, numbered and citable, as COMPANY CONTEXT (framed as untrusted data); copying them into the directive sent
+    every document to the model twice and put document text under "HOW TO ANSWER". Only names and locations are listed.
+    """
     if not evidence:
         return ""
 
@@ -282,15 +287,16 @@ def build_multi_document_context(evidence: list[Evidence], query: str = "") -> s
 
     lines: list[str] = [
         "### STRUCTURED EVIDENCE FROM ATTACHED DOCUMENTS:",
-        "Founders uploaded the following verified documents. Reason across them with high fidelity.",
+        "The founder attached the documents below. Their excerpts are in COMPANY CONTEXT above, numbered for "
+        "citation; they are not repeated here. Reason across them with high fidelity.",
         "",
     ]
 
     for source_title, items in grouped.items():
         lines.append(f"#### {source_title}")
-        for item in items:
-            loc_label = f"[{item.title}]" if item.title else ""
-            lines.append(f"- {loc_label} {item.text}")
+        places = [item.title for item in items if item.title]
+        if places:
+            lines.append("- Excerpts from: " + "; ".join(places))
         lines.append("")
 
     lines.extend([

@@ -119,8 +119,10 @@ def test_build_multi_document_context_formatting():
     context = build_multi_document_context([ev1, ev2], query="compare monthly burn")
     assert "### STRUCTURED EVIDENCE FROM ATTACHED DOCUMENTS:" in context
     assert "#### Attachment: Doc1.pdf" in context
-    assert "[Doc1.pdf · page 4] Monthly burn is ₹40,000." in context
+    assert "- Excerpts from: Doc1.pdf · page 4" in context
     assert "#### Attachment: Doc2.xlsx" in context
-    assert "[Doc2.xlsx · P&L!B2:D2] Monthly burn is ₹65,000." in context
+    assert "- Excerpts from: Doc2.xlsx · P&L!B2:D2" in context
+    # DEF-CC-037 (SIGN-18): the excerpts' text reaches the model once, as COMPANY CONTEXT; never copied here too.
+    assert "Monthly burn is" not in context
     assert "MULTI-DOCUMENT SYNTHESIS INSTRUCTIONS:" in context
     assert "highlight differences and contradictions" in context
