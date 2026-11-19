@@ -114,6 +114,38 @@ class _OutcomeRecorder:
         return outcome
 
 
+def _replacement(user, data, trace_id):
+    """Item 5 (SIGN-29): the question an edit or a regenerate names, checked before anything runs or is charged.
+
+    Returns (keyword arguments for the pipeline, the stored question's text for a regenerate, an error response)."""
+    from apps.conversations.models import Message
+    from apps.conversations.services import STALE_MESSAGE, latest_live_question
+
+    regenerate_id, edit_id = data.get("regenerate_question"), data.get("edit_of")
+    if not (regenerate_id or edit_id):
+        return {}, None, None
+    if regenerate_id and edit_id:
+        return {}, None, Response(
+            {"code": "invalid_request", "message": "Edit a question or regenerate an answer, not both at once.",
+             "retryable": False, "trace_id": trace_id}, status=status.HTTP_400_BAD_REQUEST)
+    target = (Message.objects.select_related("conversation")
+              .filter(id=regenerate_id or edit_id, role=Message.Role.USER, conversation__user=user,
+                      conversation_id=data.get("conversation_id"))
+              .first())
+    if target is None:
+        return {}, None, Response(
+            {"code": "not_found", "message": "That question is not in this conversation.",
+             "retryable": False, "trace_id": trace_id}, status=status.HTTP_404_NOT_FOUND)
+    latest = latest_live_question(target.conversation)
+    if target.replaced_at is not None or (regenerate_id and (latest is None or latest.pk != target.pk)):
+        return {}, None, Response(
+            {"code": "conversation_changed", "message": STALE_MESSAGE, "retryable": False, "trace_id": trace_id},
+            status=status.HTTP_409_CONFLICT)
+    if regenerate_id:
+        return {"regenerate_question": target}, target.content, None
+    return {"edit_of": target}, None, None
+
+
 class ChatView(APIView):
     """POST /v1/chat — stream the answer as server-sent events."""
 
@@ -145,6 +177,13 @@ class ChatView(APIView):
         user = request.user
         trace_id = getattr(request, "correlation_id", None)
 
+        # Item 5 (SIGN-29): an edit or a regenerate names a question; it is checked before anything runs.
+        replacement, regenerate_text, problem = _replacement(user, payload.validated_data, trace_id)
+        if problem is not None:
+            return problem
+        if regenerate_text is not None:
+            message = regenerate_text          # a regenerate answers the stored question, word for word
+
         # ---- Idempotency gate -------------------------------------------------
         # Checked BEFORE any side effect (no conversation is created, nothing is
         # charged) so a replayed or duplicated request is settled from the stored
@@ -159,6 +198,12 @@ class ChatView(APIView):
             "u": user.id, "m": message, "a": only_agents, "d": depth,
             "l": language, "c": str(payload.validated_data.get("conversation_id") or ""),
         }
+        # Item 5: an edit or a regenerate is part of what the key stands for. Added only when present, so an ordinary
+        # request hashes exactly as before and keys stored before this change still replay.
+        if payload.validated_data.get("regenerate_question"):
+            idem_payload["r"] = str(payload.validated_data["regenerate_question"])
+        if payload.validated_data.get("edit_of"):
+            idem_payload["e"] = str(payload.validated_data["edit_of"])
         if idempotency_key:
             decision = idempotency_guard.acquire(str(idempotency_key), idem_payload)
             if decision.status == "payload_mismatch":
@@ -229,6 +274,7 @@ class ChatView(APIView):
                                                 conversation=conversation,
                                                 correlation_id=correlation_id,
                                                 attachments=attachments,
+                                                **replacement,
                                                 idem_key=str(idempotency_key) if idempotency_key else None)):
                     if recorder is not None:
                         recorder.note(event, data)
@@ -306,8 +352,9 @@ class ChatView(APIView):
             delivered = outcome["status"] == "done" and outcome.get("verified") is True
             answer = None
             if delivered:
+                # Item 5: an answer since replaced by a regenerate or an edit is never brought back.
                 answer = (Message.objects.filter(id=outcome.get("message_id"), conversation=conv,
-                                                 role="assistant").first()
+                                                 role="assistant", replaced_at__isnull=True).first()
                           if outcome.get("message_id") else None)
                 if answer is None or not answer.content:
                     yield from not_recorded()

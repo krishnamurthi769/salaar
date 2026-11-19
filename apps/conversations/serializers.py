@@ -74,13 +74,18 @@ class MessageSerializer(serializers.ModelSerializer):
     #: Computed from the stored content + citations, so conversation restoration shows
     #: claim-level evidence without re-running anything. It is NOT verification.
     claim_evidence = serializers.SerializerMethodField()
+    #: Item 5 (SIGN-29, D3): an edited question says so.
+    edited = serializers.SerializerMethodField()
 
     class Meta:
         model = Message
         fields = ("id", "role", "content", "seq", "tokens_in", "tokens_out",
-                  "as_of", "citations", "claim_evidence", "created_at")
+                  "as_of", "citations", "claim_evidence", "edited", "created_at")
         read_only_fields = ("id", "role", "content", "seq", "tokens_in", "tokens_out",
                             "as_of", "citations", "created_at")
+
+    def get_edited(self, obj) -> bool:
+        return obj.replaces_id is not None
 
     def get_claim_evidence(self, obj):
         # Only assistant answers that actually carry citations get an association.
@@ -108,10 +113,15 @@ class ConversationUpdateSerializer(serializers.ModelSerializer):
 
 
 class ConversationDetailSerializer(ConversationSerializer):
-    messages = MessageSerializer(many=True, read_only=True)
+    #: Item 5 (SIGN-29): only live messages; a replaced one is never shown again.
+    messages = serializers.SerializerMethodField()
 
     class Meta(ConversationSerializer.Meta):
         fields = (*ConversationSerializer.Meta.fields, "messages")
+
+    def get_messages(self, obj):
+        live = [m for m in obj.messages.all() if m.replaced_at is None]
+        return MessageSerializer(live, many=True, context=self.context).data
 
 
 class ChatRequestSerializer(serializers.Serializer):
@@ -132,6 +142,10 @@ class ChatRequestSerializer(serializers.Serializer):
     attachment_ids = serializers.ListField(
         child=serializers.UUIDField(), required=False, default=list
     )
+    #: Item 5 (SIGN-29): answer this conversation's latest question again, in place of its answer.
+    regenerate_question = serializers.UUIDField(required=False, allow_null=True)
+    #: Item 5 (SIGN-29): replace this question, and everything after it, with `message`.
+    edit_of = serializers.UUIDField(required=False, allow_null=True)
 
     def validate_message(self, value: str) -> str:
         if not value.strip():

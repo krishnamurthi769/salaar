@@ -204,18 +204,11 @@ function addMessage(role) {
     <div class="who">${role === "user" ? "You" : "Salaar"}</div>
     <div class="bubble" data-role="body">
       <div class="text" data-role="text"></div>
-      ${role === "user" ? '<div class="msg-user-actions"><button type="button" class="user-edit-btn" data-edit-msg title="Edit message">&#9998; Edit</button></div>' : ''}
+      ${role === "user" ? '<div class="msg-user-actions"><button type="button" class="user-edit-btn" data-edit-msg title="Edit message" hidden>&#9998; Edit</button></div>' : ''}
     </div>`;
   if (role === "user") {
-    article.querySelector("[data-edit-msg]")?.addEventListener("click", () => {
-      const txt = article.querySelector('[data-role="text"]')?.textContent || "";
-      if (els.input) {
-        els.input.value = txt;
-        els.input.style.height = "auto";
-        els.input.style.height = `${Math.min(els.input.scrollHeight, 200)}px`;
-        els.input.focus();
-      }
-    });
+    // Item 5 (SIGN-29): Edit replaces this question in place (it used to copy the text into the message box).
+    article.querySelector("[data-edit-msg]")?.addEventListener("click", () => startEdit(article));
   }
   els.transcript.appendChild(article);
   return article;
@@ -223,6 +216,94 @@ function addMessage(role) {
 
 function bubble(article) {
   return article.querySelector('[data-role="body"]');
+}
+
+/* ---------------------------------------------------- item 5: edit a question, regenerate an answer (SIGN-29) */
+
+/** The stored id of a question, once the server has said it; Edit is offered only then. */
+function setQuestionId(article, id, edited = false) {
+  if (!article || !id) return;
+  article.dataset.messageId = id;
+  const button = article.querySelector("[data-edit-msg]");
+  if (button) {
+    button.hidden = false;
+    button.disabled = state.streaming;      // it can appear while its own answer is still being written
+  }
+  if (edited && !article.querySelector(".msg-edited")) {
+    article.querySelector(".who")?.insertAdjacentHTML("beforeend",
+      ' <span class="msg-edited" style="font-weight:400; opacity:0.7;">· edited</span>');
+  }
+}
+
+/** Take a message and everything after it off the screen (its answer, its timeline, later turns). */
+function removeFrom(node) {
+  while (node) {
+    const next = node.nextElementSibling;
+    node.remove();
+    node = next;
+  }
+}
+
+/** Edit and Regenerate are not offered while an answer is being written. */
+function setReplaceControls(disabled) {
+  els.transcript?.querySelectorAll("[data-edit-msg], [data-regenerate], [data-edit-send]")
+    .forEach((button) => { button.disabled = disabled; });
+}
+
+function startEdit(article) {
+  if (state.streaming || !article.dataset.messageId || article.querySelector(".edit-box")) return;
+  const text = textNode(article);
+  const actions = article.querySelector(".msg-user-actions");
+  const box = document.createElement("div");
+  box.className = "edit-box";
+  box.innerHTML = `
+    <textarea class="edit-input" rows="3" aria-label="Edit your question"
+      style="width:100%; min-width:18rem; font:inherit; padding:0.5rem; border-radius:6px; border:1px solid #ccc;"></textarea>
+    <p class="edit-note" style="margin:0.4rem 0; font-size:0.8rem; opacity:0.75;">Sending replaces this question and everything after it.</p>
+    <div class="edit-actions" style="display:flex; gap:0.5rem; justify-content:flex-end;">
+      <button type="button" class="btn ghost sm" data-edit-cancel>Cancel</button>
+      <button type="button" class="btn sm" data-edit-send>Send</button>
+    </div>`;
+  const input = box.querySelector("textarea");
+  input.value = text.textContent;
+  text.hidden = true;
+  if (actions) actions.hidden = true;
+  bubble(article).appendChild(box);
+  input.focus();
+  box.querySelector("[data-edit-cancel]").addEventListener("click", () => {
+    box.remove();
+    text.hidden = false;
+    if (actions) actions.hidden = false;
+  });
+  box.querySelector("[data-edit-send]").addEventListener("click", () => {
+    const edited = input.value.trim();
+    if (!edited || state.streaming) return;
+    const id = article.dataset.messageId;
+    removeFrom(article);
+    send(edited, [], null, null, { editOf: id });
+  });
+}
+
+/** Regenerate sits on the latest answer only - live and after a reload, whatever kind of answer it is. */
+function placeRegenerate() {
+  els.transcript?.querySelectorAll(".answer-actions").forEach((row) => row.remove());
+  const articles = [...(els.transcript?.querySelectorAll("article.msg") ?? [])];
+  const answer = articles[articles.length - 1];
+  const question = articles[articles.length - 2];
+  if (!answer?.classList.contains("assistant") || !question?.classList.contains("user")
+      || !question.dataset.messageId) return;
+  const row = document.createElement("div");
+  row.className = "answer-actions";
+  row.style.marginTop = "0.5rem";
+  row.innerHTML = '<button class="chip sm" type="button" data-regenerate '
+    + 'title="Answer this question again, in place of this answer">&#8635; Regenerate</button>';
+  bubble(answer).appendChild(row);
+  row.querySelector("[data-regenerate]").addEventListener("click", () => {
+    if (state.streaming) return;
+    removeFrom(question.nextElementSibling);
+    send(textNode(question).textContent, [], null, null,
+      { regenerateQuestion: question.dataset.messageId, questionArticle: question });
+  });
 }
 
 /** The streamed prose. Kept separate so block content (charts, cards) is not
@@ -854,7 +935,6 @@ function renderRefinements(article, question, assigned) {
   row.innerHTML = [
     `<button class="chip sm listen" type="button" data-listen>Listen</button>`,
     `<button class="chip sm" type="button" data-copy>Copy</button>`,
-    `<button class="chip sm" type="button" data-retry title="Regenerate this response">&#8635; Retry</button>`,
     `<button class="chip sm" type="button" data-feedback="up" title="Helpful response">&#128077;</button>`,
     `<button class="chip sm" type="button" data-feedback="down" title="Needs improvement">&#128078;</button>`,
     `<button class="chip sm" type="button" data-pdf>PDF</button>`,
@@ -869,10 +949,6 @@ function renderRefinements(article, question, assigned) {
   });
   row.querySelector("[data-copy]")?.addEventListener("click", (event) => {
     copyForWhatsApp(event.currentTarget, answerText(), title);
-  });
-  row.querySelector("[data-retry]")?.addEventListener("click", () => {
-    row.remove();
-    send(question, assigned);
   });
   row.querySelectorAll("[data-feedback]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -1080,7 +1156,8 @@ function renderError(article, error) {
   bubble(article).innerHTML = `
     <div class="failure" role="alert">
       <p>${escapeHtml(error.message ?? "Something went wrong.")}</p>
-      <button class="btn ghost sm" type="button" data-role="retry">Try again</button>
+      ${error.code === "conversation_changed" ? ""
+        : '<button class="btn ghost sm" type="button" data-role="retry">Try again</button>'}
     </div>`;
   article.querySelector('[data-role="retry"]')?.addEventListener("click", () => {
     article.remove();
@@ -1460,7 +1537,7 @@ function rememberLanguage(code) {
   } catch { /* private mode */ }
 }
 
-export async function send(text, assigned = [], depth = null, displayLabel = null) {
+export async function send(text, assigned = [], depth = null, displayLabel = null, options = {}) {
   if (state.streaming || !text.trim()) return;
   if (!requireSignIn()) return;
 
@@ -1476,15 +1553,19 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
   state.pending = text;
   state.lastQuestion = text;
   state.streaming = true;
+  setReplaceControls(true);
   els.send.disabled = true;
   els.stop.hidden = false;
   setStatus("Salaar is working…");
   showThinking("reading");
 
   if (els.rail) resetAgents(els.rail);
-  const userArticle = addMessage("user");
-  textNode(userArticle).textContent = displayLabel || text;
-  renderUserAttachments(userArticle, sentAttachments);
+  // Item 5: a regenerate answers the question already on screen; it is never shown twice.
+  const userArticle = options.questionArticle ?? addMessage("user");
+  if (!options.questionArticle) {
+    textNode(userArticle).textContent = displayLabel || text;
+    renderUserAttachments(userArticle, sentAttachments);
+  }
   syncWatermark();
 
   const answer = addMessage("assistant");
@@ -1518,6 +1599,8 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
       language: chosenLanguage() === "auto" ? null : chosenLanguage(),
       attachmentIds,
       idempotencyKey: idemKey,
+      regenerateQuestion: options.regenerateQuestion ?? null,
+      editOf: options.editOf ?? null,
       signal: state.controller.signal,
       onEvent: ({ event, data }) => {
         switch (event) {
@@ -1525,6 +1608,9 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
             rememberConversation(data.conversation_id);
             loadRecent();
             loadHistory();
+            break;
+          case "question":
+            setQuestionId(userArticle, data.question_id, data.edited);
             break;
           case "engine":
             showThinking("screening");
@@ -1954,6 +2040,8 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
     state.streaming = false;
     showThinking(null);   // the butterfly leaves when the answer arrives
     state.controller = null;
+    placeRegenerate();
+    setReplaceControls(false);
     els.send.disabled = false;
     els.stop.hidden = true;
     els.input.focus();
@@ -2018,6 +2106,7 @@ async function openConversation(id) {
     const article = addMessage(message.role === "user" ? "user" : "assistant");
     if (message.role === "user") {
       textNode(article).textContent = message.content ?? "";
+      setQuestionId(article, message.id, message.edited);
     } else {
       const content = message.content ?? "";
       if (content.startsWith("[DELIVERABLE BLOCKED")) {
@@ -2062,6 +2151,8 @@ async function openConversation(id) {
       }
     }
   }
+
+  placeRegenerate();
 
   // The agent panel belongs to the answer, so a restored thread must show one too —
   // otherwise the same conversation reads "verified" live and empty after a reload.

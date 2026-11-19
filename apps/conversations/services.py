@@ -11,12 +11,20 @@ import logging
 
 from django.db import transaction
 from django.db.models import Max
+from django.utils import timezone
 
 from apps.conversations.models import Conversation, Message
 
 logger = logging.getLogger("salaar.conversations")
 
 TITLE_MAX = 200
+
+#: Item 5 (SIGN-29): said when an edit or a regenerate names a message another tab has already replaced.
+STALE_MESSAGE = "This conversation changed in another tab. Reload to see the latest."
+
+
+class StaleConversation(Exception):
+    """The question an edit or a regenerate names is no longer live, or no longer the latest."""
 
 
 def title_from(text: str) -> str:
@@ -67,6 +75,7 @@ def append_message(*, conversation: Conversation, role: str, content: str, **ext
         tokens_out=int(extra.get("tokens_out", 0) or 0),
         as_of=extra.get("as_of"),
         citations=extra.get("citations") or [],
+        replaces=extra.get("replaces"),
     )
     if conversation.title == "New conversation" and role == Message.Role.USER:
         conversation.title = title_from(content)
@@ -75,5 +84,30 @@ def append_message(*, conversation: Conversation, role: str, content: str, **ext
 
 
 def history(conversation: Conversation, *, limit: int = 200) -> list[Message]:
-    """Messages in the order they happened. Never re-sorted by the client."""
-    return list(conversation.messages.order_by("seq")[:limit])
+    """Live messages in the order they happened. Never re-sorted by the client; never a replaced one (item 5)."""
+    return list(conversation.messages.live().order_by("seq")[:limit])
+
+
+def latest_live_question(conversation: Conversation) -> Message | None:
+    return conversation.messages.live().filter(role=Message.Role.USER).order_by("-seq").first()
+
+
+@transaction.atomic
+def replace_for_regenerate(*, conversation: Conversation, question: Message) -> int:
+    """Regenerate (item 5): every live message after the latest question is replaced; the question stays."""
+    Conversation.objects.select_for_update().filter(pk=conversation.pk).first()
+    latest = latest_live_question(conversation)
+    if latest is None or latest.pk != question.pk:
+        raise StaleConversation
+    return (Message.objects.filter(conversation=conversation, seq__gt=question.seq)
+            .live().update(replaced_at=timezone.now()))
+
+
+@transaction.atomic
+def replace_for_edit(*, conversation: Conversation, question: Message) -> int:
+    """Edit (item 5): the question and every live message after it are replaced."""
+    Conversation.objects.select_for_update().filter(pk=conversation.pk).first()
+    if not conversation.messages.live().filter(pk=question.pk, role=Message.Role.USER).exists():
+        raise StaleConversation
+    return (Message.objects.filter(conversation=conversation, seq__gte=question.seq)
+            .live().update(replaced_at=timezone.now()))

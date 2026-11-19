@@ -9,7 +9,7 @@ import json
 from typing import Any
 
 EVENTS = (
-    "conversation", "engine", "plan", "clarify", "refusal", "run", "step", "token",
+    "conversation", "question", "engine", "plan", "clarify", "refusal", "run", "step", "token",
     "visual", "citation", "verification", "usage", "limit", "done", "error",
     # A step that degraded but did not fail the request. Distinct from "error" so the
     # interface can say "your documents could not be searched" without implying the

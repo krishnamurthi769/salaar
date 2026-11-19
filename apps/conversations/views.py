@@ -7,7 +7,7 @@ import mimetypes
 from pathlib import Path
 
 from django.core.files.base import ContentFile
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.http import Http404, HttpResponse
 from rest_framework import status
 from rest_framework.generics import ListAPIView, RetrieveDestroyAPIView, RetrieveUpdateDestroyAPIView
@@ -44,7 +44,7 @@ class ConversationListView(OwnerScopedView, ListAPIView):
 
     def get_queryset(self):
         queryset = (
-            self.owned_queryset().annotate(message_count=Count("messages"))
+            self.owned_queryset().annotate(message_count=Count("messages", filter=Q(messages__replaced_at__isnull=True)))
             .order_by("-pinned", "-updated_at")
         )
         search = self.request.query_params.get("q")
@@ -69,7 +69,7 @@ class ConversationDetailView(OwnerScopedView, RetrieveUpdateDestroyAPIView):
 
     def get_queryset(self):
         return (
-            self.owned_queryset().annotate(message_count=Count("messages"))
+            self.owned_queryset().annotate(message_count=Count("messages", filter=Q(messages__replaced_at__isnull=True)))
             .prefetch_related("messages")
         )
 

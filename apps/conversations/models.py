@@ -38,6 +38,12 @@ class Conversation(TimeStampedModel):
         return f"{self.title} ({self.user_id})"
 
 
+class MessageQuerySet(models.QuerySet):
+    def live(self):
+        """The messages the founder and the model read: never one an edit or a regenerate replaced (item 5)."""
+        return self.filter(replaced_at__isnull=True)
+
+
 class Message(TimeStampedModel):
     class Role(models.TextChoices):
         USER = "user", "User"
@@ -54,6 +60,12 @@ class Message(TimeStampedModel):
     as_of = models.DateTimeField(null=True, blank=True,
                                  help_text="Freshness label for time-sensitive answers.")
     citations = models.JSONField(default=list, blank=True)
+    #: Item 5 (SIGN-29): when an edit or a regenerate replaced this message. Kept, never shown, never sent to the model.
+    replaced_at = models.DateTimeField(null=True, blank=True)
+    #: For an edited question: the question it replaced.
+    replaces = models.ForeignKey("self", null=True, blank=True, on_delete=models.SET_NULL, related_name="replaced_by")
+
+    objects = MessageQuerySet.as_manager()
 
     class Meta:
         db_table = "conversations_message"

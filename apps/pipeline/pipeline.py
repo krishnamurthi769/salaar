@@ -204,6 +204,8 @@ class ChatPipeline:
             skip_clarify: bool = False,
             attachments: list | None = None,
             idem_key: str | None = None,
+            regenerate_question=None,
+            edit_of=None,
             server_buffer_financials: bool | None = None) -> Iterator[Event]:
         """Run one turn.
 
@@ -244,14 +246,35 @@ class ChatPipeline:
         # what came before and the current question is not sent twice.
         prior_turns: list[dict] = []
         if self.persist_enabled and conversation is not None:
-            from apps.conversations.services import append_message, history
+            from django.db import transaction
 
-            prior_turns = [
-                {"role": m.role, "content": m.content}
-                for m in history(conversation)
-            ]
-            user_message = append_message(conversation=conversation,
-                                          role="user", content=text)
+            from apps.conversations.services import (
+                STALE_MESSAGE, StaleConversation, append_message, history, replace_for_edit, replace_for_regenerate)
+
+            try:
+                with transaction.atomic():
+                    # Item 5 (SIGN-29): an edit or a regenerate replaces the old messages when the new answer starts
+                    # (D2 a), in the transaction that stores the new question - and only once the screen allowed it.
+                    if regenerate_question is not None:
+                        replace_for_regenerate(conversation=conversation, question=regenerate_question)
+                    elif edit_of is not None:
+                        replace_for_edit(conversation=conversation, question=edit_of)
+                    # Replaced messages are never history, and a regenerated question is not sent twice.
+                    prior_turns = [
+                        {"role": m.role, "content": m.content}
+                        for m in history(conversation)
+                        if regenerate_question is None or m.pk != regenerate_question.pk
+                    ]
+                    user_message = regenerate_question if regenerate_question is not None else append_message(
+                        conversation=conversation, role="user", content=text, replaces=edit_of)
+            except StaleConversation:
+                yield ("error", {"code": "conversation_changed", "message": STALE_MESSAGE, "retryable": False,
+                                 "execution_id": exec_id})
+                yield ("done", {"status": "failed", "execution_id": exec_id})
+                return
+            # The live page learns the stored question's id, so it can offer Edit and Regenerate on it.
+            yield ("question", {"question_id": str(user_message.id), "edited": edit_of is not None,
+                                "execution_id": exec_id})
 
         # Attachment classification: direct argument or retrieve from active conversation
         effective_attachments = list(attachments or [])

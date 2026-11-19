@@ -396,7 +396,8 @@ async function* parseSSE(body) {
  */
 export async function chatStream({ message, conversationId = null, agents = null,
                                    depth = null, language = null, attachmentIds = null,
-                                   idempotencyKey = null, signal, onEvent }) {
+                                   idempotencyKey = null, regenerateQuestion = null, editOf = null,
+                                   signal, onEvent }) {
   if (cfg().demo) {
     return demoChatStream({ message, conversationId, signal, onEvent });
   }
@@ -411,6 +412,9 @@ export async function chatStream({ message, conversationId = null, agents = null
     // otherwise.
     body: JSON.stringify({ message, conversation_id: conversationId,
                            idempotency_key: idemKey,
+                           // Item 5 (SIGN-29): regenerate the latest answer, or replace a question from there on.
+                           ...(regenerateQuestion ? { regenerate_question: regenerateQuestion } : {}),
+                           ...(editOf ? { edit_of: editOf } : {}),
                            ...(agents?.length ? { agents } : {}),
                            ...(depth ? { depth } : {}),
                            // Without this the choice of language never left the browser,

@@ -58,7 +58,7 @@ def transcript_markdown(conversation: Conversation) -> str:
     in the reader's head. The assistant's turns keep their markdown as written.
     """
     messages = list(
-        conversation.messages.filter(role__in=["user", "assistant"])
+        conversation.messages.live().filter(role__in=["user", "assistant"])
         .order_by("seq")[:MAX_MESSAGES]
     )
     parts: list[str] = []
@@ -118,7 +118,7 @@ class ConversationExportView(OwnerScopedView, APIView):
                     "as_of": m.as_of.isoformat() if m.as_of else None,
                     "citations": m.citations or [],
                 }
-                for m in conversation.messages.order_by("seq")
+                for m in conversation.messages.live().order_by("seq")
             ]
             return Response({
                 "id": str(conversation.id),
@@ -177,7 +177,7 @@ class ConversationShareView(OwnerScopedView, APIView):
         if conversation is None:
             return Response({"code": "not_found"}, status=status.HTTP_404_NOT_FOUND)
 
-        if not conversation.messages.filter(role="assistant").exists():
+        if not conversation.messages.live().filter(role="assistant").exists():
             return Response(
                 {"code": "nothing_to_share",
                  "message": "Ask something first — there is no answer to share yet."},
@@ -245,7 +245,7 @@ class SharedConversationView(APIView):
         ConversationShare.objects.filter(pk=share.pk).update(
             view_count=share.view_count + 1, last_viewed_at=timezone.now())
 
-        messages = share.conversation.messages.filter(
+        messages = share.conversation.messages.live().filter(
             role__in=["user", "assistant"]).order_by("seq")[:MAX_MESSAGES]
 
         return Response({
