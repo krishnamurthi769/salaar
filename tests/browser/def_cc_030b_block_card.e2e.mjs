@@ -102,7 +102,8 @@ try {
   {
     const s = await card(blocked({ reasons: ["unsupported_claims"], message: UNSUPPORTED }));
     console.log(`unsupported claims card: ${JSON.stringify(s.card)}`);
-    expect("unsupported", s.card.includes("Deliverable Blocked — Verification Gate"), "title is not 'Verification Gate'");
+    // PLAIN-WORDS-01 (SIGN-31): every block card has one plain title; the cause sentence says which kind it was.
+    expect("unsupported", s.card.includes("SALAAR held back this answer"), "title is not 'SALAAR held back this answer'");
     expect("unsupported", s.firstSentence === UNSUPPORTED, `first sentence is ${JSON.stringify(s.firstSentence)}`);
     for (const word of ["invariant", "policy", "statutory", "geographic"]) {
       expect("unsupported", !new RegExp(word, "i").test(s.card), `the card says "${word}"`);
@@ -117,17 +118,19 @@ try {
     const s = await card(blocked({ reasons: ["mathematical_contradiction"], message: FINANCIAL,
       violations: [{ rule_id: "BUDGET_TOTAL_MISMATCH", severity: "ERROR", description: "Allocations do not add up to the budget." }] }));
     console.log(`financial card: ${JSON.stringify(s.card)}`);
-    expect("financial", s.card.includes("Deliverable Blocked — Financial Invariant Contradiction"), "not the financial title");
+    expect("financial", s.card.includes("SALAAR held back this answer"), "title is not 'SALAAR held back this answer'");
     expect("financial", s.firstSentence === FINANCIAL, `first sentence is ${JSON.stringify(s.firstSentence)}`);
-    expect("financial", s.card.includes("What the checker found:") && s.card.includes("BUDGET_TOTAL_MISMATCH"),
-      "the checker's finding is not listed");
+    // PLAIN-WORDS-01: a money finding is listed under "What did not add up:" with a plain name, never its code.
+    expect("financial", s.card.includes("What did not add up:") && s.card.includes("A figure that doesn't add up:")
+      && s.card.includes("Allocations do not add up to the budget.") && !s.card.includes("BUDGET_TOTAL_MISMATCH"),
+      "the checker's finding is not listed in plain words");
     expect("financial", !s.page.includes("Execution ID"), "the Execution ID is on screen");
   }
 
   // 2b. Financial by the recorded cause alone (no findings in the frame): still the financial title.
   {
     const s = await card(blocked({ reasons: ["mathematical_contradiction"], message: FINANCIAL }));
-    expect("financial by cause", s.card.includes("Deliverable Blocked — Financial Invariant Contradiction"),
+    expect("financial by cause", s.card.includes("SALAAR held back this answer") && s.firstSentence === FINANCIAL,
       `title reads ${JSON.stringify(s.card.split("\n")[0])}`);
   }
 

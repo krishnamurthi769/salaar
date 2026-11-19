@@ -186,6 +186,10 @@ function cache() {
   els.watermark = document.getElementById("chat-watermark");
   els.rail = document.getElementById("agents-rail");
   els.strip = document.getElementById("engine-strip");
+  if (els.strip && !window.SALAAR_CONFIG?.showEngineStrip) {   // PLAIN-WORDS-01 D1 (a)
+    els.strip.remove();
+    els.strip = null;
+  }
   els.attach = document.getElementById("attach");
   els.file = document.getElementById("file-input");
   els.attachments = document.getElementById("attachments");
@@ -479,13 +483,20 @@ const NODE_LABEL = {
 
 /** The tools a step actually ran, as small chips: name, duration, and the safe label on
  *  hover. Empty string when nothing ran, so the panel never shows a decorative list. */
+/** PLAIN-WORDS-01: an agent's plain name ("Research"), never its internal key ("retrieval"). */
+function agentName(key) {
+  const known = AGENT_CHOICES.find((a) => a.worker === key || a.key === key);
+  if (known) return known.label.replace(/ Agent$/, "");
+  return String(key).replace(/_/g, " ").replace(/^./, (ch) => ch.toUpperCase());
+}
+
 function toolChips(tools) {
   const list = Array.isArray(tools) ? tools.filter((t) => t && t.tool) : [];
   if (!list.length) return "";
   return `<span class="agents-tools">${list.map((t) => {
-    const ms = Number(t.ms) ? ` · ${Number(t.ms)}ms` : "";
     const title = t.label ? ` title="${escapeHtml(t.label)}"` : "";
-    return `<code class="tool ${escapeHtml(t.status || "")}"${title}>${escapeHtml(t.tool)}${ms}</code>`;
+    // PLAIN-WORDS-01: the tool's words, not its code name, and no timings.
+    return `<span class="tool ${escapeHtml(t.status || "")}"${title}>${escapeHtml(String(t.tool).replace(/_/g, " "))}</span>`;
   }).join("")}</span>`;
 }
 
@@ -569,18 +580,18 @@ function wtGroup(agent) {
 function blockStageTitle(reasons) {
   const r = new Set(Array.isArray(reasons) ? reasons : []);
   if (r.has("mathematical_contradiction")) {
-    return { title: "Financial invariants blocked the result",
-             detail: "Financial invariants were violated — nothing was released." };
+    return { title: "SALAAR's money check held back the answer",
+             detail: "Nothing was sent to you." };
   }
   if (r.has("invariant_violation")) {
-    return { title: "Critic blocked the result", detail: "Verification invariants were violated — nothing was released." };
+    return { title: "The Critic held back the answer", detail: "Nothing was sent to you." };
   }
   if (r.has("unsourced_money")) {
     return { title: "SALAAR's checker held back a figure it could not find in your documents",
-             detail: "Nothing was released." };
+             detail: "Nothing was sent to you." };
   }
   if (r.has("unsupported_claims")) {
-    return { title: "SALAAR's checker found claims your documents do not support", detail: "Nothing was released." };
+    return { title: "SALAAR's checker found claims your documents do not support", detail: "Nothing was sent to you." };
   }
   return null;
 }
@@ -920,6 +931,13 @@ const REFINEMENT_CONFIG = {
   },
 };
 
+/** PLAIN-WORDS-01: the model's family name ("Sarvam"), not its version string. */
+function modelFamily(execution) {
+  const provider = String(execution?.provider || "").toLowerCase();
+  const names = { sarvam: "Sarvam", openai: "OpenAI", anthropic: "Claude", fake: "Practice model" };
+  return names[provider] || String(execution?.model || "SALAAR").split(/[-_ ]/)[0].replace(/^./, (ch) => ch.toUpperCase());
+}
+
 function renderRefinements(article, question, assigned) {
   if (!question || bubble(article).querySelector(".refinements")) return;
   const row = document.createElement("div");
@@ -929,7 +947,7 @@ function renderRefinements(article, question, assigned) {
   const title = (question || "Salaar").slice(0, 60);
 
   const execPill = state.lastExecution
-    ? `<span class="msg-execution-pill" title="Cost-Aware Model Execution">${escapeHtml(state.lastExecution.model)} &bull; ${state.lastExecution.task_category ? `${escapeHtml(state.lastExecution.task_category)} &bull; ` : ""}&#8377;${state.lastExecution.cost || "0.063"}</span>`
+    ? `<span class="msg-execution-pill" title="The model that wrote this answer, and what it cost">${escapeHtml(modelFamily(state.lastExecution))}${state.lastExecution.cost ? ` &middot; &#8377;${Number(state.lastExecution.cost).toFixed(2)}` : ""}</span>`
     : "";
 
   row.innerHTML = [
@@ -1121,23 +1139,60 @@ function renderRefusal(article, data) {
  * gate blocked the answer. It never states a cause the checker did not find, and never shows the execution id, which
  * stays in the server logs and in the answer's `data-execution-id`.
  */
+/**
+ * PLAIN-WORDS-01 Part A (SIGN-31): the checker's codes are never shown. Each code has a plain name; the checker's own
+ * sentence (with its numbers) follows it. tests/browser/cc_plain_words.e2e.mjs fails if a code the checkers can emit
+ * has no name here.
+ */
+const CHECK_NAMES = {
+  UNALLOCATED_BUDGET_GAP: "Part of your budget isn't assigned",
+  BUDGET_SUM_RECONCILIATION: "The budget lines don't add up to the total",
+  STATED_TOTAL_DISCREPANCY: "The total stated doesn't match its lines",
+  CONFLICTING_TABLE_TOTALS: "Two tables give different totals",
+  BUDGET_OVERALLOCATION: "The plan spends more than your budget",
+  PERCENTAGE_SUM_MISMATCH: "The percentages don't add up to 100%",
+  LINE_ITEM_PERCENTAGE_MISMATCH: "A line's percentage doesn't match its amount",
+  ZERO_VALUE_ALLOCATION: "A budget line is ₹0",
+  NEGATIVE_BUDGET_VALUE: "A budget line is below zero",
+  UNVERIFIED_RANGE_ALLOCATION: "A budget line is a range, not an amount",
+  DUPLICATE_ALLOCATION_DETECTED: "The same cost is counted twice",
+  MISSING_WORKING_CAPITAL_ALLOCATION: "No money set aside for day-to-day running",
+  WORKING_CAPITAL_RUNWAY_DEFICIT: "Day-to-day money runs out before the plan ends",
+  RUNWAY_UNSUPPORTED_BY_RESERVE: "The months claimed aren't covered by the money set aside",
+  MISSING_CONTINGENCY_RESERVE: "No money kept aside for surprises",
+  INSUFFICIENT_CONTINGENCY_RESERVE: "Too little kept aside for surprises",
+  DAILY_TO_MONTHLY_REVENUE_MISMATCH: "Daily and monthly sales don't match",
+  ZERO_OR_NEGATIVE_CONTRIBUTION: "A sale earns nothing, or loses money, after its costs",
+  CHANNEL_CONTRIBUTION_MARGIN_MISMATCH: "A sales channel's margin doesn't add up",
+  BREAKEVEN_ARITHMETIC_ERROR: "The break-even sum is wrong",
+  NARRATIVE_TABLE_CONTRADICTION: "The text and the table give different figures",
+  FINAL_RESPONSE_PLAN_MISMATCH: "The answer's total differs from the plan SALAAR worked out",
+  TRUNCATED_MARKDOWN_TABLE: "A table in the answer was cut off",
+  MALFORMED_JSON_TABLE: "A table in the answer could not be read",
+  NO_BUDGET_SECTION_FOUND: "No budget found to check",
+};
+
+/** A finding's plain name: never the code itself. */
+function checkName(code) {
+  if (!code) return "A finding";
+  return CHECK_NAMES[String(code).toUpperCase()] ?? "A figure that doesn't add up";
+}
+
 function renderBlockCard(answer, { financial = false, cause = null, violations = [] } = {}) {
   answer._blockCard = { financial, cause, violations };
-  const title = financial
-    ? "&#9888; Deliverable Blocked — Financial Invariant Contradiction"
-    : "&#9888; Deliverable Blocked — Verification Gate";
-  const first = cause ? escapeHtml(cause) : "SALAAR's verification gate blocked this answer.";
+  const title = "&#9888; SALAAR held back this answer";
+  const first = cause ? escapeHtml(cause) : "SALAAR's checks held back this answer.";
   const findings = violations.length
-    ? `<p style="margin:0.6rem 0 0 0; font-size:0.85rem; color:#333333;">What the checker found:</p>
+    ? `<p style="margin:0.6rem 0 0 0; font-size:0.85rem; color:#333333;">${financial ? "What did not add up:" : "What could not be checked:"}</p>
        <ul style="margin:0.3rem 0 0 1.2rem; color:#A83210; font-size:0.85rem; line-height:1.5;">
-         ${violations.map((v) => `<li><strong>${escapeHtml(v.rule_id || v.rule || "Finding")}</strong>: ${escapeHtml(v.description || v.detail || "")}</li>`).join("")}
+         ${violations.map((v) => `<li><strong>${escapeHtml(checkName(v.rule_id || v.rule))}</strong>: ${escapeHtml(v.description || v.detail || "")}</li>`).join("")}
        </ul>`
     : "";
   bubble(answer).innerHTML = `
     <div class="invariant-blocked-card" style="border: 2px solid #C85A32; background: #FFF7F5; padding: 1.2rem; border-radius: 8px; margin: 0.5rem 0;">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.6rem;">
         <span style="font-weight:700; color:#A83210; font-size:1.05rem;">${title}</span>
-        <span style="background:#FCEBE6; color:#A83210; padding:2px 8px; border-radius:10px; font-size:0.75rem; font-weight:700;">FAIL-CLOSED</span>
+        <span style="background:#FCEBE6; color:#A83210; padding:2px 8px; border-radius:10px; font-size:0.75rem; font-weight:700;">Not sent</span>
       </div>
       <p data-role="cause" style="margin:0; font-size:0.9rem; color:#333333;">${first}</p>
       ${findings}
@@ -1636,7 +1691,7 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
             agents.dataset.tier = data.tier ?? "";
             if (data.agents?.length) {
               agents.querySelector('[data-role="summary"]').textContent =
-                `plan · ${data.agents.join(", ")}`;
+                data.agents.map(agentName).join(", ");   // PLAIN-WORDS-01: names, never agent keys
             }
             surfaceReason(agents, data);
             plannedAgents = Array.isArray(data.agents) ? data.agents : null;
@@ -1644,7 +1699,7 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
             // is the coordinator's own, surfaced above; it is never a specialist executing.
             wtStage(agents, "analyzing", { state: "completed",
               title: "SALAAR planned the work",
-              detail: data.task_category ? `Classified as ${String(data.task_category).toLowerCase().replace(/_/g, " ")}.` : "" });
+              detail: "" });   // PLAIN-WORDS-01: the internal category is not shown; the planner's reason says why
             if (data.agents?.length) {
               const names = data.agents.map((w) => (WORKER_STORY[w] || w).split(" ").slice(0, 2).join(" ")).join(", ");
               wtStage(agents, "selected", { state: "completed",
@@ -1688,7 +1743,7 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
               // Stage 4: the coordinator delegated real tasks to named workers.
               const names = data.workers.map((w) => (WORKER_STORY[w] || w).split(" ").slice(0, 2).join(" ")).join(", ");
               wtStage(agents, "delegated", { state: "completed",
-                title: "Tasks delegated to the specialists", detail: `Assigned to: ${names}.` });
+                title: "SALAAR gave each specialist a task", detail: `Assigned to: ${names}.` });
               // Stages 5-6 begin: each worker is planned until its step reports in.
               wtStage(agents, "specialists", { state: "running", title: "Specialists did the work" });
               data.workers.forEach((w) => {
@@ -1708,7 +1763,7 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
               pendingPaintText = null;
               pendingPaintArticle = null;
               answerText = "";
-              setStatus("Failed Verification");
+              setStatus("Held back by SALAAR's checks");
               answer.dataset.verificationStatus = "failed";
               answer.dataset.provisional = "false";
               const violations = data.violations || [];
@@ -1724,10 +1779,10 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
                 settleSpecialists(agents, ranSpecialist, plannedAgents);
                 wtStage(agents, "verification", {
                   state: "failed",
-                  title: hasFinancialViolation ? "Financial invariants blocked the result" : "Critic blocked the result",
+                  title: hasFinancialViolation ? "SALAAR's money check held back the answer" : "The Critic held back the answer",
                   detail: hasFinancialViolation
-                    ? "Financial invariants were violated — nothing was released."
-                    : "Verification invariants were violated — nothing was released."
+                    ? "Nothing was sent to you."
+                    : "Nothing was sent to you."
                 });
               }
             } else if (data && (data.passed === true || data.status === "PASS")) {
@@ -1900,11 +1955,11 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
             break;
           case "refusal":
             renderRefusal(answer, data);
-            setStatus("Out of scope");
+            setStatus("Not something SALAAR can help with");
             break;
           case "approval_required":
             renderApprovalCard(answer, data);
-            setStatus("Action approval required");
+            setStatus("Waiting for your OK");
             // A tool paused for human approval is NEVER shown as completed. The stage and
             // the specialist waiting on it are marked "awaiting approval" until decided.
             if (agents) {
@@ -1934,16 +1989,16 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
               pendingPaintText = null;
               pendingPaintArticle = null;
               answerText = "";
-              setStatus(data.status === "failed_verification" ? "Failed Verification" : "Failed");
+              setStatus(data.status === "failed_verification" ? "Held back by SALAAR's checks" : "Could not finish");
               if (!answer.dataset.verificationStatus) answer.dataset.verificationStatus = "failed";
               if (agents) {
                 // Stages with no evidence are left unresolved, not invented as progress.
                 wtFinalizeOpen(agents, "skipped");
                 wtStage(agents, "delivered", {
                   state: "failed",
-                  title: data.status === "failed_verification" ? "Blocked before delivery" : "Could not complete",
+                  title: data.status === "failed_verification" ? "Held back" : "Could not complete",
                   detail: data.status === "failed_verification"
-                    ? "The result failed verification and was not released." : "" });
+                    ? "Nothing was sent to you." : "" });
                 settleHeader(agents, data.status === "failed_verification" ? "blocked" : "failed");
               }
               break;
@@ -1970,12 +2025,12 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
                 detail: data.agent_status === "done" ? "Verified and complete." : "" });
               const verificationTitle = agents.querySelector('.wt-stage[data-stage="verification"] .wt-title');
               if (verificationTitle && verificationTitle.textContent === "Advisory — check these") {
-                settleHeader(agents, "advisory");
+                settleHeader(agents, "check these");
               }
             }
             const DONE_LABEL = {
               done: "", clarify: "Waiting for your answer",
-              refused: "Out of scope", limit: "Out of tokens", failed: "Failed",
+              refused: "Not something SALAAR can help with", limit: "Out of tokens", failed: "Could not finish",
             };
             setStatus(DONE_LABEL[data.status] ?? "");
             // What the answer rests on, said once and quietly. This replaces the model
@@ -1999,7 +2054,7 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
             answer.dataset.verificationStatus = "failed";
             answer.dataset.provisional = "false";
             renderError(answer, data);
-            setStatus("Failed");
+            setStatus("Could not finish");
             if (agents) {
               wtFinalizeOpen(agents, "skipped");
               wtStage(agents, "delivered", { state: "failed", title: "Could not complete" });
@@ -2030,7 +2085,7 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
       }
     } else if (error instanceof ApiError) {
       renderError(answer, error);
-      setStatus("Failed");
+      setStatus("Could not finish");
     } else {
       renderError(answer, { message: "The assistant is unreachable. Check the API and try again." });
       setStatus("Offline");
@@ -2124,17 +2179,15 @@ async function openConversation(id) {
         const stated = content.replace(/^\[DELIVERABLE BLOCKED[^\]]*\]:\s*/, "").trim();
         const legacy = /violated SALAAR critical financial invariants/i.test(stated);
         const isFinancial = !legacy && /financial|mathematical/i.test(stated);
-        const title = isFinancial
-          ? "&#9888; Deliverable Blocked — Financial Invariant Contradiction"
-          : "&#9888; Deliverable Blocked — Verification Gate";
+        const title = isFinancial ? "&#9888; SALAAR held back this answer" : "&#9888; SALAAR held back this answer";
         const desc = legacy
-          ? "SALAAR's verification gate blocked release of this answer. The reason was not recorded for answers blocked before this was fixed."
+          ? "SALAAR's checks held back this answer. Its reason was not recorded: answers held back before this was fixed did not keep one."
           : escapeHtml(stated);
         bubble(article).innerHTML = `
           <div class="invariant-blocked-card" style="border: 2px solid #C85A32; background: #FFF7F5; padding: 1.2rem; border-radius: 8px; margin: 0.5rem 0;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.6rem;">
               <span style="font-weight:700; color:#A83210; font-size:1.05rem;">${title}</span>
-              <span style="background:#FCEBE6; color:#A83210; padding:2px 8px; border-radius:10px; font-size:0.75rem; font-weight:700;">FAIL-CLOSED</span>
+              <span style="background:#FCEBE6; color:#A83210; padding:2px 8px; border-radius:10px; font-size:0.75rem; font-weight:700;">Not sent</span>
             </div>
             <p style="margin:0; font-size:0.9rem; color:#333333;">${desc}</p>
           </div>`;
@@ -2195,7 +2248,7 @@ async function openConversation(id) {
     // DEF-CC-010: the last stage says what happened to the last answer, never "delivered" for a blocked one.
     const last = String(answered[answered.length - 1].content ?? "");
     if (last.startsWith("[DELIVERABLE BLOCKED")) {
-      wtStage(panel, "delivered", { state: "failed", title: "Blocked before delivery (earlier)" });
+      wtStage(panel, "delivered", { state: "failed", title: "Held back (earlier)" });
     } else if (last.startsWith("[GENERATION INTERRUPTED")) {
       wtStage(panel, "delivered", { state: "failed", title: "Could not complete (earlier)" });
     } else {

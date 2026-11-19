@@ -98,8 +98,14 @@ export function renderAgentsRail(host, roster, activeNames = []) {
         <b>${escape(agent.role)}</b>
         <span class="agent-focus">${escape(agent.focus ?? "")}</span>
       </span>
-      <span class="agent-state" data-state>${active.has(agent.name) ? "queued" : "idle"}</span>
+      <span class="agent-state" data-state>${stateWord(active.has(agent.name) ? "queued" : "idle")}</span>
     </li>`).join("");
+}
+
+/** PLAIN-WORDS-01: what an agent is doing, in plain words. */
+const STATE_WORDS = { idle: "waiting", queued: "up next", running: "working", done: "done", failed: "stopped" };
+export function stateWord(status) {
+  return STATE_WORDS[status] ?? String(status ?? "");
 }
 
 /** Mark one agent's state during a run. */
@@ -110,14 +116,14 @@ export function setAgentState(host, name, status) {
   node.classList.add(status);
   node.dataset.status = status;
   const label = node.querySelector("[data-state]");
-  if (label) label.textContent = status;
+  if (label) label.textContent = stateWord(status);
 }
 
 export function resetAgents(host) {
   host?.querySelectorAll(".agent").forEach((node) => {
     node.classList.remove("running", "done", "failed");
     const label = node.querySelector("[data-state]");
-    if (label) label.textContent = node.classList.contains("chosen") ? "queued" : "idle";
+    if (label) label.textContent = stateWord(node.classList.contains("chosen") ? "queued" : "idle");
   });
 }
 

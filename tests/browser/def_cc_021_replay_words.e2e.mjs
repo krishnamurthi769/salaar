@@ -91,10 +91,10 @@ try {
     const first = await read("blocked_first.sse");
     const replay = await read("blocked_replay.sse");
     const reason = "SALAAR blocked this answer because 1 of its 3 checked claims are not supported by the sources it was given.";
-    for (const words of ["Deliverable Blocked", "FAIL-CLOSED", reason]) {
+    for (const words of ["SALAAR held back this answer", "Not sent", reason]) {   // PLAIN-WORDS-01 (SIGN-31)
       expect("blocked retry", has(replay, words), `does not read "${words}"`);
     }
-    expect("blocked retry", replay.status === "Failed Verification", `status line reads "${replay.status}"`);
+    expect("blocked retry", replay.status === "Held back by SALAAR's checks", `status line reads "${replay.status}"`);
     for (const words of ["[DELIVERABLE BLOCKED", ...FINISHED_ANSWER_BUTTONS]) {
       expect("blocked retry", !has(replay, words), `reads "${words}"`);
     }
@@ -138,7 +138,7 @@ try {
       has(replay, "This request was already handled, but its result wasn't recorded. Ask your question again."),
       `does not read the not-recorded message: ${JSON.stringify(replay.text)}`);
     expect("unrecorded retry", !has(replay, "Demand for the idea"), "reads an earlier answer");
-    expect("unrecorded retry", replay.status === "Failed", `status line reads "${replay.status}"`);
+    expect("unrecorded retry", replay.status === "Could not finish", `status line reads "${replay.status}"`);
     for (const words of FINISHED_ANSWER_BUTTONS) {
       expect("unrecorded retry", !has(replay, words), `reads "${words}"`);
     }

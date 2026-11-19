@@ -158,7 +158,7 @@ try {
     const advisory = await ask(page, "Give me a 90 day plan");
     expect("critic warning", advisory?.verification?.title === "Advisory — check these",
       `verification stage ${JSON.stringify(advisory?.verification)}`);
-    expect("critic warning", advisory?.header === "advisory", `header reads ${JSON.stringify(advisory?.header)}`);
+    expect("critic warning", advisory?.header === "check these", `header reads ${JSON.stringify(advisory?.header)}`);
     await context.close();
   }
 
@@ -175,7 +175,7 @@ try {
       const li = document.querySelector('.agents.worktimeline [data-stage="delivered"]');
       return { title: li.querySelector(".wt-title").textContent, state: li.dataset.state };
     });
-    expect("restored blocked answer", last.title === "Blocked before delivery (earlier)" && last.state === "failed",
+    expect("restored blocked answer", last.title === "Held back (earlier)" && last.state === "failed",
       `last stage ${JSON.stringify(last)}`);
     await context.close();
   }

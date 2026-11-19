@@ -111,9 +111,9 @@ try {
     "SALAAR's checker found claims your documents do not support");
   // Only when the critic itself failed does the timeline still say so.
   await scenario("critic-failed", { criticPassed: false, reasons: ["invariant_violation"] },
-    "Critic blocked the result");
+    "The Critic held back the answer");   // PLAIN-WORDS-01 (SIGN-31)
   await scenario("financial-contradiction", { criticPassed: false, reasons: ["mathematical_contradiction"] },
-    "Financial invariants blocked the result");
+    "SALAAR's money check held back the answer");
 } finally {
   await browser.close();
   server.close();
