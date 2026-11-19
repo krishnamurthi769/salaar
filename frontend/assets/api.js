@@ -478,6 +478,16 @@ export async function deleteAttachment(id) {
   return request(`/v1/attachments/${id}`, { method: "DELETE" });
 }
 
+/** KEEP-FILE-01: keep a chat file in your Documents, so your future answers and your agents can use it. */
+export async function keepAttachment(id) {
+  return request(`/v1/attachments/${id}/keep`, { method: "POST", body: {} });
+}
+
+/** One of your chat files, with whether it is kept. */
+export async function attachmentDetail(id) {
+  return request(`/v1/attachments/${id}`);
+}
+
 /* --------------------------------------------------------------- the agents */
 
 export async function agents() {

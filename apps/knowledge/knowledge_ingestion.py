@@ -303,3 +303,26 @@ def delete_knowledge_document(document_id, *, user) -> Document:
     logger.info("knowledge document deleted", extra={
         "event": "knowledge_delete", "document_id": str(document.id)})
     return document
+
+
+#: KEEP-FILE-01: a kept document that has since been removed (or replaced) no longer counts as kept.
+_GONE = (Document.Status.DELETED, Document.Status.DELETION_PENDING, Document.Status.SUPERSEDED)
+
+
+def keep_state(attachment) -> dict:
+    """KEEP-FILE-01 (SIGN-31): whether a chat file is kept in its owner's Documents, from what is stored.
+
+    Reads the attachment's documents through ``.all()`` so a caller's prefetch serves it (no query per file).
+    ``{"state": "not_kept" | "keeping" | "kept" | "failed", "document_id": str | None, "reason": str}``
+    """
+    documents = [d for d in list(attachment.persisted_knowledge_documents.all()) + list(attachment.knowledge_documents.all())
+                 if d.status not in _GONE]
+    if not documents:
+        return {"state": "not_kept", "document_id": None, "reason": ""}
+    document = sorted(documents, key=lambda d: (d.status == Document.Status.INDEXED, d.created_at))[-1]
+    if document.status == Document.Status.INDEXED:
+        return {"state": "kept", "document_id": str(document.id), "reason": ""}
+    if document.status == Document.Status.FAILED:
+        return {"state": "failed", "document_id": str(document.id),
+                "reason": document.failure_reason or "SALAAR could not index this file."}
+    return {"state": "keeping", "document_id": str(document.id), "reason": ""}

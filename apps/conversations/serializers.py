@@ -12,6 +12,13 @@ class ConversationAttachmentSerializer(serializers.ModelSerializer):
     #: it is longer than one answer ever carries (retrieval caps it). None for images.
     tokens_per_answer = serializers.SerializerMethodField()
     tokens_per_answer_capped = serializers.SerializerMethodField()
+    #: KEEP-FILE-01 (SIGN-31): whether this file is kept in the owner's Documents.
+    kept = serializers.SerializerMethodField()
+
+    def get_kept(self, obj):
+        from apps.knowledge.knowledge_ingestion import keep_state
+
+        return keep_state(obj)
 
     class Meta:
         model = ConversationAttachment
@@ -19,7 +26,7 @@ class ConversationAttachmentSerializer(serializers.ModelSerializer):
             "id", "filename", "content_type", "file_size",
             "is_image", "image_width", "image_height",
             "thumbnail_data_uri", "segments", "pages", "readable_pages",
-            "tokens_per_answer", "tokens_per_answer_capped", "created_at",
+            "tokens_per_answer", "tokens_per_answer_capped", "kept", "created_at",
         )
         read_only_fields = fields
 
@@ -90,6 +97,7 @@ class MessageSerializer(serializers.ModelSerializer):
     def get_attachments(self, obj):
         if obj.role != Message.Role.USER:
             return []
+        from apps.knowledge.knowledge_ingestion import keep_state
         # Ordered by upload time so the chips read in the order the person picked them.
         return [
             {
@@ -99,6 +107,7 @@ class MessageSerializer(serializers.ModelSerializer):
                 "file_size": a.file_size,
                 "is_image": a.is_image,
                 "thumbnail_data_uri": a.thumbnail_data_uri if a.is_image else "",
+                "kept": keep_state(a),   # KEEP-FILE-01
             }
             for a in sorted(obj.attachments.all(), key=lambda a: a.created_at)
         ]

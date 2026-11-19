@@ -12,7 +12,7 @@ import {
   dismissFinding, exportConversation, exportPdf, isSignedIn, newIdempotencyKey,
   renameConversation, routine as fetchRoutine,
   setRoutine, shareConversation, speak, themes as fetchThemes,
-  uploadAttachment, deleteAttachment,
+  uploadAttachment, deleteAttachment, keepAttachment, attachmentDetail,
 } from "./api.js";
 import {
   loadEngine, loadSources, renderAgentsRail, renderEngineStrip, resetAgents,
@@ -1358,11 +1358,62 @@ function attachmentMeta(a) {
 }
 
 /** One authoritative render of the composer's attachment row from state. */
+/* ------------------------------------------- KEEP-FILE-01 (SIGN-31): keep a chat file in your Documents */
+
+/** Words for a file's kept state. */
+function keptWords(kept) {
+  if (!kept) return "";
+  if (kept.state === "kept") return kept.already ? "Already in your Documents" : "Kept in your Documents";
+  if (kept.state === "keeping") return "Keeping…";
+  if (kept.state === "failed") return kept.reason || "Couldn't keep this file";
+  return "";
+}
+
+/** The composer's choice for a ready document: unticked is "Just this chat" (the default); ticked keeps it. */
+function keepControl(a) {
+  if (a.status !== "ready" || a.isImage || !a.attachmentId) return "";
+  if (a.pages && a.readablePages === 0) return `<span class="attachment-keep">Scans can't be kept yet</span>`;
+  if (a.kept && a.kept.state !== "not_kept") {
+    return `<span class="attachment-keep" data-keep-state="${escapeHtml(a.kept.state)}">${escapeHtml(keptWords(a.kept))}</span>`;
+  }
+  return `<label class="attachment-keep"><input type="checkbox" data-keep-composer="${a.localId}"> Also keep in my Documents</label>`;
+}
+
+/** Keep a file and follow it until it is kept, or cannot be. Returns its final kept state. */
+async function keepFile(id) {
+  try {
+    let kept = await keepAttachment(id);
+    for (let i = 0; kept?.state === "keeping" && i < 30; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      kept = (await attachmentDetail(id))?.kept;
+    }
+    return kept || { state: "failed", reason: "Couldn't keep this file" };
+  } catch (error) {
+    return { state: "failed", reason: error?.message || "Couldn't keep this file" };
+  }
+}
+
+/** Under a question's files: "Keep … in Documents" for each document not kept yet, or its kept state. */
+function renderKeepRow(article, items) {
+  const keepable = items.filter((f) => (f.attachmentId || f.id) && !f.isImage && !f.thumb);
+  if (!keepable.length) return;
+  const row = document.createElement("div");
+  row.className = "msg-file-keep";
+  row.innerHTML = keepable.map((f) => {
+    const id = f.attachmentId || f.id;
+    const kept = typeof f.kept === "string" ? { state: f.kept } : f.kept;
+    return kept && kept.state !== "not_kept"
+      ? `<span class="file-kept" data-keep-state="${escapeHtml(kept.state)}">${escapeHtml(f.name)}: ${escapeHtml(keptWords(kept))}</span>`
+      : `<button type="button" class="chip sm" data-keep-file="${escapeHtml(id)}">Keep ${escapeHtml(f.name)} in Documents</button>`;
+  }).join("");
+  bubble(article).appendChild(row);
+}
+
 function renderAttachments() {
   if (!els.attachments) return;
   // Say where the files go: this message, not the permanent Knowledge Base (SIGN-08).
   const note = state.attachments.length
-    ? `<span class="attachment-meta attachments-note" style="flex-basis: 100%">Attached to this message only. To keep a file, add it in Documents.</span>`
+    ? `<span class="attachment-meta attachments-note" style="flex-basis: 100%">Kept files are used in your future answers and by your agents. Only you can see them.</span>`
     : "";
   els.attachments.innerHTML = note + state.attachments.map((a) => {
     const meta = attachmentMeta(a);
@@ -1380,6 +1431,7 @@ function renderAttachments() {
         <span class="attachment-name">${escapeHtml(a.name)}</span>
         <span class="attachment-meta">${escapeHtml(meta)}</span>
       </span>
+      ${keepControl(a)}
       ${retry}
       <button type="button" class="attachment-remove" data-remove="${a.localId}"
               aria-label="Remove ${escapeHtml(a.name)}">×</button>
@@ -1484,6 +1536,7 @@ function renderUserAttachments(article, items) {
     ? `<img src="${a.thumb}" alt="${escapeHtml(a.name)}" title="${escapeHtml(a.name)}">`
     : `<span class="attachment-name">${escapeHtml(a.name)}</span>`).join("");
   bubble(article).appendChild(row);
+  renderKeepRow(article, items);   // KEEP-FILE-01
 }
 
 /** The whole thread as one document — the working, not just the last paragraph. */
@@ -2170,6 +2223,7 @@ async function openConversation(id) {
       renderUserAttachments(article, (message.attachments ?? []).map((a) => ({
         name: a.filename ?? "attachment",
         thumb: a.is_image && SAFE_THUMB.test(a.thumbnail_data_uri ?? "") ? a.thumbnail_data_uri : null,
+        id: a.id, isImage: Boolean(a.is_image), kept: a.kept,   // KEEP-FILE-01
       })));
     } else {
       const content = message.content ?? "";
@@ -2557,6 +2611,31 @@ export async function initChat() {
       const entry = state.attachments.find((a) => a.localId === retryId);
       if (entry) uploadOne(entry);
     }
+  });
+
+  // KEEP-FILE-01: ticking "Also keep in my Documents" keeps the file at once; unticked keeps nothing.
+  els.attachments?.addEventListener("change", async (event) => {
+    const box = event.target.closest("[data-keep-composer]");
+    const entry = box && state.attachments.find((f) => f.localId === box.dataset.keepComposer);
+    if (!entry || !box.checked) return;
+    entry.kept = { state: "keeping" };
+    renderAttachments();
+    entry.kept = await keepFile(entry.attachmentId);
+    renderAttachments();
+  });
+
+  // KEEP-FILE-01: "Keep … in Documents" under a question's files, live and after a reload.
+  els.transcript?.addEventListener("click", async (event) => {
+    const button = event.target.closest("[data-keep-file]");
+    if (!button || button.disabled) return;
+    button.disabled = true;
+    button.textContent = "Keeping…";
+    const kept = await keepFile(button.dataset.keepFile);
+    const label = document.createElement("span");
+    label.className = "file-kept";
+    label.dataset.keepState = kept.state;
+    label.textContent = keptWords(kept);
+    button.replaceWith(label);
   });
 
   // Chips and conversation search work from first load, not only after the first send.

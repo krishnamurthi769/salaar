@@ -42,3 +42,16 @@ def process_document_task(self, document_id: str) -> dict:
 
     return {"document_id": str(document.id), "status": document.status,
             "chunks": document.chunks.count()}
+
+
+@shared_task(name="knowledge.keep_attachment", bind=True, max_retries=2, default_retry_delay=20)
+def keep_attachment_task(self, attachment_id: str) -> dict:
+    """KEEP-FILE-01 (SIGN-31): keep a chat file in its owner's Documents, with their consent, in the background -
+    through the one existing path, ``ingest_attachment_to_knowledge`` (de-duplication, private, owner-scoped)."""
+    from apps.conversations.models import ConversationAttachment
+    from apps.knowledge.knowledge_ingestion import ingest_attachment_to_knowledge
+
+    attachment = ConversationAttachment.objects.get(id=attachment_id)
+    result = ingest_attachment_to_knowledge(attachment, mode="conversation_and_knowledge_base")
+    return {"persisted": result.persisted, "duplicate": result.duplicate, "reason": result.reason,
+            "document_id": str(result.document.id) if result.document else None}

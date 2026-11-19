@@ -39,7 +39,7 @@ function renderRow(doc) {
   return `
     <tr data-doc-id="${escapeHtml(doc.id)}">
       <td>
-        <b>${escapeHtml(doc.title)}</b>
+        <b>${escapeHtml(doc.title)}</b>${doc.from_chat ? ' <span class="badge-status status-indexed">From a chat</span>' : ""}
         ${doc.source ? `<br><span class="muted small">${escapeHtml(doc.source)}</span>` : ""}
         ${doc.failure_reason ? `<br><span class="small" style="color: #C5221F;">${escapeHtml(doc.failure_reason)}</span>` : ""}
       </td>

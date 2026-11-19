@@ -70,7 +70,10 @@ class ConversationDetailView(OwnerScopedView, RetrieveUpdateDestroyAPIView):
     def get_queryset(self):
         return (
             self.owned_queryset().annotate(message_count=Count("messages", filter=Q(messages__replaced_at__isnull=True)))
-            .prefetch_related("messages", "messages__attachments")
+            .prefetch_related("messages", "messages__attachments",
+                              # KEEP-FILE-01: each file's kept state, without a query per file
+                              "messages__attachments__persisted_knowledge_documents",
+                              "messages__attachments__knowledge_documents")
         )
 
 
@@ -224,6 +227,48 @@ class ConversationAttachmentFileView(OwnerScopedView, APIView):
         response = HttpResponse(attachment.file.read(), content_type=attachment.content_type)
         response["Content-Disposition"] = f'inline; filename="{attachment.filename}"'
         return response
+
+
+class ConversationAttachmentKeepView(OwnerScopedView, APIView):
+    """POST /v1/attachments/{id}/keep - KEEP-FILE-01 (SIGN-31): keep this chat file in your Documents, so your future
+    answers and your agents can use it. Your own files only (404 otherwise); photos and scans cannot be kept yet (422,
+    in plain words). Only you can see a kept file (private, as any Documents upload)."""
+
+    permission_classes = [IsAuthenticated]
+    owned_model = ConversationAttachment
+
+    def post(self, request, pk):
+        import logging
+
+        from apps.knowledge.knowledge_ingestion import keep_state
+        from apps.knowledge.tasks import keep_attachment_task
+        from apps.pipeline.context import attachment_readability
+
+        attachment = self.get_owned(pk)
+        if attachment is None:
+            return Response({"code": "not_found", "message": "That file is not yours or no longer exists."},
+                            status=status.HTTP_404_NOT_FOUND)
+        is_photo = attachment.is_image or (attachment.content_type or "").startswith("image/")
+        if is_photo:
+            return Response({"code": "cannot_keep_photo", "message": "Photos can't be kept yet."},
+                            status=status.HTTP_422_UNPROCESSABLE_ENTITY)
+        if attachment_readability(attachment)[0] == 0:
+            return Response({"code": "cannot_keep_scan",
+                             "message": "Scans can't be kept yet — SALAAR can't read them."},
+                            status=status.HTTP_422_UNPROCESSABLE_ENTITY)
+        before = keep_state(attachment)
+        if before["state"] in ("kept", "keeping"):
+            return Response({**before, "already": True})
+        try:
+            keep_attachment_task.delay(str(attachment.id))
+        except Exception:  # noqa: BLE001 - the state below says what happened; the chat file is untouched
+            logging.getLogger("salaar.knowledge").exception("keeping a chat file failed")
+        attachment.refresh_from_db()   # the same row, re-read after the task (not a new lookup)
+        after = keep_state(attachment)
+        if after["state"] == "not_kept":
+            after = {**after, "state": "failed", "reason": "SALAAR could not keep this file. Try again later."}
+        return Response({**after, "already": False},
+                        status=status.HTTP_200_OK if after["state"] != "keeping" else status.HTTP_202_ACCEPTED)
 
 
 class ConversationAgentActivityView(OwnerScopedView, APIView):

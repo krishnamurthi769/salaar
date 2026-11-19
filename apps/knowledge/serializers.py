@@ -12,12 +12,17 @@ class ChunkSerializer(serializers.ModelSerializer):
 
 class DocumentSerializer(serializers.ModelSerializer):
     chunk_count = serializers.IntegerField(read_only=True)
+    #: KEEP-FILE-01 (SIGN-31, D4): kept from a Command Centre chat.
+    from_chat = serializers.SerializerMethodField()
+
+    def get_from_chat(self, obj) -> bool:
+        return obj.source_attachment_id is not None
 
     class Meta:
         model = Document
         fields = (
             "id", "title", "collection", "source", "source_date", "version",
-            "sensitivity", "status", "chunk_count", "failure_reason", "created_at",
+            "sensitivity", "status", "chunk_count", "failure_reason", "created_at", "from_chat",
         )
         read_only_fields = ("id", "status", "chunk_count", "failure_reason",
                             "created_at", "version")
