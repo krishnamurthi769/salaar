@@ -2041,11 +2041,17 @@ async function openConversation(id) {
             <p style="margin:0; font-size:0.9rem; color:#333333;">${desc}</p>
           </div>`;
       } else if (content.startsWith("[GENERATION INTERRUPTED")) {
-        const isTimeout = content.toLowerCase().includes("timeout") || content.toLowerCase().includes("timed out");
-        const title = isTimeout ? "&#9203; Generation Timed Out" : "&#9888; Generation Interrupted";
-        const desc = isTimeout
-          ? "The generation timed out before completion. Retry with a narrower scope or check network connection."
-          : escapeHtml(content);
+        // DEF-CC-042: the stored marker carries an internal execution ID. Say what happened in plain words instead;
+        // never print the marker.
+        const stated = content.replace(/^\[GENERATION INTERRUPTED[^\]]*\]:\s*/, "").trim();
+        const stopped = /^stopped by you\.?$/i.test(stated);
+        const isTimeout = !stopped && /timeout|timed out/i.test(stated);
+        const title = stopped ? "Stopped by you"
+          : isTimeout ? "&#9203; Generation Timed Out" : "&#9888; Generation Interrupted";
+        const desc = stopped ? "You stopped this answer before it was finished."
+          : isTimeout
+            ? "The generation timed out before completion. Retry with a narrower scope or check network connection."
+            : "This answer was interrupted before it was finished.";
         bubble(article).innerHTML = `
           <div class="failure" role="alert" style="border: 1px solid #E0B4B4; background: #FFF6F6; padding: 1rem; border-radius: 6px; margin: 0.5rem 0;">
             <div style="font-weight:700; color:#9F3A38; margin-bottom:0.4rem;">${title}</div>
