@@ -446,7 +446,12 @@ function renderStep(panel, data) {
    A stage is only shown once its event arrives; nothing here invents progress. */
 
 const WT_ORDER = ["received", "analyzing", "selected", "delegated", "specialists",
-                  "verification", "delivered"];
+                  "writing", "verification", "delivered"];
+
+/** Option A (SIGN-25): said once if no answer or block has arrived about 8 seconds after sending. */
+const SLOW_ANSWER_MS = 8000;
+const SLOW_ANSWER_TEXT = "This one is taking longer than usual. SALAAR is still writing and checking it; "
+  + "nothing is shown until it has been checked.";
 
 const WT_STATE = {
   planned:   { label: "planned", cls: "planned" },
@@ -1489,6 +1494,15 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
   let firstTokenSeen = false;
   // DEF-CC-041 Part D: the timeline claims only what this run actually reported.
   let ranSpecialist = false, ranCritic = false, plannedAgents = null;
+  // Option A: no words are shown before the whole answer is checked; say so honestly if that takes a while.
+  let settled = false, slowShown = false;
+  const slowTimer = setTimeout(() => {
+    if (settled) return;
+    slowShown = true;
+    setStatus(SLOW_ANSWER_TEXT);
+    const open = agents?.querySelector('.wt-stage[data-stage="writing"].running, .wt-stage[data-stage="verification"].running');
+    if (open) wtStage(agents, open.dataset.stage, { detail: SLOW_ANSWER_TEXT });
+  }, SLOW_ANSWER_MS);
 
   state.controller = new AbortController();
   // One stable key per submission, so a transport-level retry of this exact send is
@@ -1614,6 +1628,8 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
                 (v.severity === "ERROR" || !v.severity) &&
                 String(v.rule_id || "").match(/BUDGET|TOTAL|PERCENTAGE|CONTRADICTION|RUNWAY|NEGATIVE|SUM/)
               );
+              settled = true;
+              clearTimeout(slowTimer);
               renderBlockCard(answer, { financial: hasFinancialViolation, violations });
               // Stage 7 failed: the specialists ran, but the Critic or Financial Invariants blocked release.
               if (agents) {
@@ -1650,12 +1666,29 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
             }
             break;
           case "lifecycle":
+            // Option A (SIGN-24/25): progress while the answer is written - a word count, never a word of it -
+            // then the check and the real number of claims it checked.
+            if (data && data.step === "writing") {
+              agents = agents ?? addAgentPanel();
+              wtStage(agents, "writing", { state: "running", title: "SALAAR is writing the answer",
+                detail: slowShown ? `${data.message} ${SLOW_ANSWER_TEXT}` : data.message });
+            } else if (data && data.step === "checking") {
+              if (agents) {
+                wtStage(agents, "writing", { state: "completed", title: "SALAAR wrote the answer", detail: "" });
+                wtStage(agents, "verification", { state: "running", title: "Checking the answer against your sources",
+                  detail: slowShown ? SLOW_ANSWER_TEXT : "" });
+              }
+            } else if (data && data.step === "checked") {
+              if (agents) wtStage(agents, "verification", { detail: data.message });
+            }
             if (data && data.message) {
-              setStatus(data.message);
+              if (!slowShown) setStatus(data.message);
               if (els.activityTrace) els.activityTrace.textContent = data.message;
             }
             break;
           case "token":
+            settled = true;
+            clearTimeout(slowTimer);
             if (data && data.execution_id) {
               state.activeExecutionId = data.execution_id;
               answer.dataset.executionId = data.execution_id;
@@ -1904,7 +1937,7 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
       // earlier turn's — and left the current run's stages spinning forever.)
       if (agents) {
         wtFinalizeOpen(agents, "skipped");
-        wtStage(agents, "delivered", { state: "failed", title: "Run stopped by user" });
+        wtStage(agents, "delivered", { state: "failed", title: "Stopped by you" });
         settleHeader(agents, "stopped");
       }
     } else if (error instanceof ApiError) {
@@ -1915,6 +1948,8 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
       setStatus("Offline");
     }
   } finally {
+    settled = true;
+    clearTimeout(slowTimer);
     answer.setAttribute("aria-busy", "false");
     state.streaming = false;
     showThinking(null);   // the butterfly leaves when the answer arrives

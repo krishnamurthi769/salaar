@@ -122,7 +122,7 @@ async function runScenario(name, { completedTurnFirst }) {
       runningAnywhere: document.querySelectorAll(".wt-stage.running, .wt-sub.running").length,
       spinnerVisible: !document.getElementById("thinking").hidden,
       stopVisible: !document.getElementById("stop").hidden,
-      stoppedLabelInCurrent: current.textContent.includes("Run stopped by user"),
+      stoppedLabelInCurrent: current.textContent.includes("Stopped by you"),
     };
   });
   const check = (ok, what) => { if (!ok) failures.push(`${name}: ${what} ${JSON.stringify(state)}`); };
@@ -130,7 +130,7 @@ async function runScenario(name, { completedTurnFirst }) {
   check(state.runningAnywhere === 0, "a stage somewhere on the page is still running");
   check(!state.spinnerVisible, "the thinking spinner is still visible");
   check(!state.stopVisible, "the Stop button is still shown");
-  check(state.stoppedLabelInCurrent, "the current run is not marked 'Run stopped by user'");
+  check(state.stoppedLabelInCurrent, "the current run is not marked 'Stopped by you'");
   console.log(`${name}:`, JSON.stringify(state));
   await context.close();
 }

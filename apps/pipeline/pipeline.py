@@ -72,6 +72,13 @@ def _estimate_request_tokens(*, messages, reply_cap: int, workers, owner, goal: 
                                      evidence=evidence)
 
 
+def _finish_timing(timing: dict, started: float, exec_id) -> dict:
+    """Option A (SIGN-25): the measured timings of one answer, sent with its ending and logged as `answer_timing`."""
+    timing = dict(timing, total_ms=round((time.monotonic() - started) * 1000, 1))
+    logger.info("answer timing", extra={"event": "answer_timing", "execution_id": exec_id, **timing})
+    return timing
+
+
 def _wire_verdict(payload: dict) -> dict:
     """DEF-009-C (SIGN-24): what the browser receives of the answer check's result.
 
@@ -831,6 +838,9 @@ class ChatPipeline:
 
         produced: list[str] = []
         stream_started = time.monotonic()
+        # Option A (SIGN-24/25): honest progress while the answer is written - a word count, never a word of it.
+        progress_every = float(getattr(settings, "CHAT_PROGRESS_INTERVAL_SECONDS", 0.5))
+        timing = {"first_progress_ms": None, "generation_ms": None, "checking_ms": None, "total_ms": None}
         stream_kwargs: dict[str, Any] = {
             "reasoning_effort": settings.LLM_REASONING_EFFORT or None,
             "tier": plan.tier,
@@ -857,19 +867,39 @@ class ChatPipeline:
                     logger.warning("Transient model stream error on attempt %d; retrying...", attempt + 1)
                     time.sleep(0.5)
 
+        writing = _stream_with_bounded_retries()
+        last_progress = None
         try:
-            first_chunk = True
-            for chunk in _stream_with_bounded_retries():
+            for chunk in writing:
                 produced.append(chunk)
-                if first_chunk:
-                    first_chunk = False
+                now = time.monotonic()
+                if last_progress is None or now - last_progress >= progress_every:
+                    last_progress = now
+                    if timing["first_progress_ms"] is None:
+                        timing["first_progress_ms"] = round((now - started) * 1000, 1)
+                    words = len("".join(produced).split())
+                    # Each progress write is also how the server learns the founder's browser has gone (Stop).
                     yield ("lifecycle", {
                         "stage": "GENERATION",
                         "status": "running",
-                        "step": "generation",
-                        "message": "Synthesizing and validating founder deliverable with Sarvam-105B...",
+                        "step": "writing",
+                        "words": words,
+                        "message": f"Writing your answer — about {words} words so far.",
                         "execution_id": exec_id,
                     })
+        except GeneratorExit:
+            # Stop really stops (SIGN-24): close the model's stream; charge what it used, estimated (SIGN-27, (i));
+            # tell the conversation what happened. Nothing is checked or released.
+            writing.close()
+            if self.metering_enabled and owner is not None and usage_record.billable_tokens:
+                self._meter(owner, tokens=usage_record.billable_tokens, run_id=agent_run_id,
+                            # Its own key: a same-key retry runs again in full and is charged for that too.
+                            idem_key=f"usage:{idem_key}:stopped" if idem_key else "",
+                            usage_basis=usage_record.basis or "estimated")
+            self._persist_assistant(conversation, f"[GENERATION INTERRUPTED - EXECUTION {exec_id}]: Stopped by you.")
+            logger.info("answer stopped", extra={"event": "answer_stopped", "execution_id": exec_id,
+                                                  "words_written": len("".join(produced).split())})
+            raise
         except LLMError as exc:
             produced.clear()
             logger.warning("provider error", extra={"event": "layer_error", "code": exc.code})
@@ -882,6 +912,7 @@ class ChatPipeline:
             yield ("done", {"status": "failed", "execution_id": exec_id})
             return
         metrics.record_latency("generation", time.monotonic() - stream_started)
+        timing["generation_ms"] = round((time.monotonic() - stream_started) * 1000, 1)
 
         text_out = "".join(produced)
         if not text_out.strip():
@@ -932,7 +963,10 @@ class ChatPipeline:
         # Layer 07 — verify the answer against the evidence it was given.
         verdict_payload = None
         answer_gate_status = None   # DEF-CC-030: the answer check's own status, before the Critic can override it
+        checking_started = time.monotonic()
         if self.verify_enabled and text_out:
+            yield ("lifecycle", {"stage": "VERIFICATION", "status": "running", "step": "checking",
+                                 "message": "Checking the answer against your sources.", "execution_id": exec_id})
             from apps.guardrails.figures import figures
             from apps.guardrails.output import verify
 
@@ -955,6 +989,10 @@ class ChatPipeline:
             metrics.observe("salaar_output_faithfulness", verdict.faithfulness)
             verdict_payload = verdict.as_dict()
             answer_gate_status = verdict_payload.get("status")
+            claims = int(verdict_payload.get("checked") or 0)
+            yield ("lifecycle", {"stage": "VERIFICATION", "status": "completed", "step": "checked", "claims": claims,
+                                 "message": f"Checked {claims} claims against your sources.",
+                                 "execution_id": exec_id})
 
             # Phase 06.3.7: Multi-Dimensional Critic Agent Verification
             critic_eval = None
@@ -987,6 +1025,8 @@ class ChatPipeline:
 
             verdict_payload["execution_id"] = exec_id
             yield ("verification", {"stage": "answer", **_wire_verdict(verdict_payload)})
+
+        timing["checking_ms"] = round((time.monotonic() - checking_started) * 1000, 1)
 
         # Deliverable Release Gate: Hard Critic Gate (PASS / PASS_WITH_DISCLOSURES vs BLOCK)
         critic_status = verdict_payload.get("status", "PASS") if verdict_payload else "PASS"
@@ -1050,6 +1090,8 @@ class ChatPipeline:
                     "unreadable": unreadable_files,
                 },
                 "duration_ms": round((time.monotonic() - started) * 1000, 2),
+            "timing": _finish_timing(timing, started, exec_id),
+                "timing": _finish_timing(timing, started, exec_id),
                 "violations_count": violations_count,
                 **composer.answer_meta(citations=citations,
                                        as_of=as_of.date().isoformat() if as_of else None),
@@ -1059,15 +1101,14 @@ class ChatPipeline:
         # Verification Passed: Release deliverables and commit response
         content_hash = hashlib.sha256(text_out.encode("utf-8")).hexdigest()
         if produced:
-            # Release verified deliverable tokens now that mathematical invariants and Critic gate PASSED
-            for chunk in produced:
-                yield ("token", {
-                    "text": chunk,
-                    "provisional": False,
-                    "verified": True,
-                    "execution_id": exec_id,
-                    "content_hash": content_hash,
-                })
+            # Option A (SIGN-24): the whole verified answer, released at once, now that every check has passed.
+            yield ("token", {
+                "text": text_out,
+                "provisional": False,
+                "verified": True,
+                "execution_id": exec_id,
+                "content_hash": content_hash,
+            })
 
         if structured_plan is not None:
             yield ("deliverable", {
@@ -1119,6 +1160,7 @@ class ChatPipeline:
                 "unreadable": unreadable_files,
             },
             "duration_ms": round((time.monotonic() - started) * 1000, 2),
+            "timing": _finish_timing(timing, started, exec_id),
             "verified": True,
             "execution_id": exec_id,
             "content_hash": content_hash,

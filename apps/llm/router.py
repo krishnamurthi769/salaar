@@ -163,15 +163,26 @@ class ModelRouter:
         chosen_provider = self._get(choice.provider)
         self._reset_stream_usage(chosen_provider)
         produced: list[str] = []
-        for chunk in chosen_provider.stream(
+        upstream = chosen_provider.stream(
             messages,
             model=choice.model,
             temperature=temperature,
             max_tokens=max_tokens,
             reasoning_effort=reasoning_effort,
-        ):
-            produced.append(chunk)
-            yield chunk
-        # Recorded only when the stream completes: a failed or abandoned stream is never charged.
+        )
+        try:
+            for chunk in upstream:
+                produced.append(chunk)
+                yield chunk
+        except GeneratorExit:
+            # Option A (SIGN-27, choice (i)): the founder stopped the answer. Close the provider's stream so the model
+            # stops writing, and record what it had used - estimated, since no usage report arrives for a stream that
+            # was cut short. A FAILED stream (an exception) is still never recorded (DEF-CC-018, unchanged).
+            close = getattr(upstream, "close", None)
+            if close is not None:
+                close()
+            self._record(chosen_provider, choice.model, messages, "".join(produced), None, "stream")
+            raise
+        # A completed stream is recorded with the provider's own counts where it sent them.
         self._record(chosen_provider, choice.model, messages, "".join(produced),
                      getattr(chosen_provider, "last_stream_usage", None), "stream")

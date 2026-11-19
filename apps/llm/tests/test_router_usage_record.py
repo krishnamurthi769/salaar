@@ -109,16 +109,24 @@ def test_a_stream_whose_provider_reports_usage_is_measured():
     assert (call.input_tokens, call.output_tokens, call.basis) == (200, 40, "measured")
 
 
-def test_a_stream_that_fails_or_is_abandoned_records_nothing():
+def test_a_stream_that_fails_records_nothing():
     router = _router(fake=FakeProvider(fail_times=1))
     with pytest.raises(ProviderTimeout):
         "".join(router.stream(MESSAGES, provider="fake", model="fake"))
     assert router.usage.calls == []
+
+
+def test_a_stream_the_founder_stopped_records_what_it_used_as_an_estimate():
+    # Before option A this asserted that an abandoned stream records nothing. The owner chose billing (i) for a
+    # stopped answer (SIGN-27, 2026-11-19): the tokens the model had used are charged, estimated, because Stop now
+    # really stops the model mid-answer. A failed stream (above) is still never recorded.
     router = _router(sarvam=StubSarvam())
     chunks = router.stream(MESSAGES, provider="sarvam", model="sarvam-105b")
     next(chunks)
     chunks.close()
-    assert router.usage.calls == []
+    assert len(router.usage.calls) == 1
+    call = router.usage.calls[0]
+    assert call.basis == "estimated" and call.kind == "stream" and call.provider == "sarvam"
 
 
 def test_measured_and_estimated_billable_calls_make_a_mixed_basis():
