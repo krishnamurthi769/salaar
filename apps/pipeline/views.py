@@ -220,15 +220,16 @@ class ChatView(APIView):
                 "execution_id": exec_id,
             })
             finished = False
+            run = None
             # DEF-CC-021: what this run shows the founder, kept so a same-key retry shows exactly the same.
             recorder = _OutcomeRecorder(conversation) if idempotency_key else None
             try:
-                for event, data in pipeline.run(message, owner=user,
+                for event, data in (run := pipeline.run(message, owner=user,
                                                 only_agents=only_agents, depth=depth, language=language,
                                                 conversation=conversation,
                                                 correlation_id=correlation_id,
                                                 attachments=attachments,
-                                                idem_key=str(idempotency_key) if idempotency_key else None):
+                                                idem_key=str(idempotency_key) if idempotency_key else None)):
                     if recorder is not None:
                         recorder.note(event, data)
                     yield sse(event, data)
@@ -243,6 +244,13 @@ class ChatView(APIView):
                     "execution_id": exec_id,
                 })
             finally:
+                # Option A (SIGN-24): when the founder's browser has gone (Stop), the server closes this stream;
+                # close the answer's run too, so the model stops writing now - not whenever Python tidies up.
+                if run is not None:
+                    try:
+                        run.close()
+                    except Exception:  # noqa: BLE001 - the key below must still be released
+                        logger.exception("closing a stopped run failed")
                 # Mark the key completed ONLY when the run finished cleanly, so a later
                 # retry replays the stored answer instead of re-executing. A failure or a
                 # client disconnect releases the key, leaving the request safely retryable.

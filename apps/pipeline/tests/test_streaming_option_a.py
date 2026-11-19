@@ -244,3 +244,74 @@ def test_stop_through_the_chat_endpoint_stops_the_model_and_charges_each_run_onc
     rows = TokenLedger.objects.filter(user=user, reason=TokenLedger.Reason.USAGE).order_by("seq")
     assert [r.idem_key for r in rows] == [f"usage:{key}:stopped", f"usage:{key}"]
     assert -rows.last().delta > -rows.first().delta
+
+
+class HeldPipeline(ChatPipeline):
+    """Keeps every run it starts, as a log handler or a debugger could, so a run is closed only when the chat view
+    closes it - not by Python tidying up an object nobody refers to any more."""
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.runs = []
+
+    def run(self, *args, **kwargs):
+        run = super().run(*args, **kwargs)
+        self.runs.append(run)
+        return run
+
+
+def test_the_chat_view_itself_closes_a_stopped_run(monkeypatch, settings):
+    """STOP-VIEW-01 (SIGN-28): when the founder's browser goes, the chat view closes the answer's run explicitly, so
+    the model stops even if something else still holds the run."""
+    from tests.scenarios.harness import give_tokens, sign_up
+
+    settings.CHAT_PROGRESS_INTERVAL_SECONDS = 0.1
+    convo = sign_up(email=f"stop-view-{uuid.uuid4().hex[:6]}@example.com")
+    give_tokens(convo, amount=50_000)
+    provider = SlowProvider()
+    pipeline = HeldPipeline(router=ModelRouter(providers={"fake": provider}), verify_enabled=True,
+                            agents_enabled=False)
+    monkeypatch.setattr("apps.pipeline.views.get_pipeline", lambda: pipeline)
+
+    response = _post(convo.client, uuid.uuid4().hex)
+    seen = b""
+    for chunk in response.streaming_content:
+        seen += chunk if isinstance(chunk, bytes) else chunk.encode()
+        if seen.count(b'"step": "writing"') >= 2:
+            break
+    response.close()
+    assert len(pipeline.runs) == 1
+    assert provider.closed_early, "the model kept writing: the view did not close the run"
+    assert provider.sent < len(WORDS)
+
+
+class FailsToClose:
+    """A run whose own clean-up fails when it is closed (say, the database is gone as it stores "Stopped by you")."""
+
+    def run(self, *args, **kwargs):
+        try:
+            for words in (5, 10, 15, 20, 25, 30):
+                time.sleep(0.05)
+                yield ("lifecycle", {"stage": "GENERATION", "status": "running", "step": "writing", "words": words,
+                                     "message": f"Writing your answer — about {words} words so far."})
+        except GeneratorExit:
+            raise RuntimeError("could not store the stopped answer")
+
+
+def test_a_run_that_fails_to_close_still_frees_its_key(monkeypatch):
+    """STOP-VIEW-01: closing the run happens before the key is released; if closing fails, the key is still
+    released, so the founder's retry runs instead of being refused as already in progress."""
+    from tests.scenarios.harness import give_tokens, sign_up
+
+    convo = sign_up(email=f"stop-fail-{uuid.uuid4().hex[:6]}@example.com")
+    give_tokens(convo, amount=50_000)
+    monkeypatch.setattr("apps.pipeline.views.get_pipeline", lambda: FailsToClose())
+    key = uuid.uuid4().hex
+
+    response = _post(convo.client, key)
+    for chunk in response.streaming_content:
+        if b'"step": "writing"' in (chunk if isinstance(chunk, bytes) else chunk.encode()):
+            break
+    response.close()
+    again = _post(convo.client, key)
+    assert again.status_code == 200, again.status_code
