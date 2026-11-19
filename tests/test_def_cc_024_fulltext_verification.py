@@ -88,6 +88,21 @@ def _run(user, reply, attachments, monkeypatch=None, capture=None):
     return list(pipeline.run(QUESTION, owner=user, attachments=attachments))
 
 
+def _checker_results(monkeypatch):
+    """DEF-009-C (SIGN-24): a BLOCKED answer's event no longer carries its sentences, so tests that judge the checker
+    read the checker's own result, recorded here as it returns."""
+    import apps.guardrails.output as output_mod
+
+    results, real = [], output_mod.verify
+
+    def spy(*a, **k):
+        verdict = real(*a, **k)
+        results.append(verdict.as_dict())
+        return verdict
+    monkeypatch.setattr(output_mod, "verify", spy)
+    return results
+
+
 def _answer_stage(events):
     stages = [d for e, d in events if e == "verification" and d.get("stage") == "answer"]
     assert stages, f"no answer verification in {[e for e, _ in events]}"
@@ -108,10 +123,14 @@ def test_t1_true_claim_from_an_unretrieved_page_is_supported(user):
 
 
 @pytest.mark.django_db
-def test_t1b_a_wrong_figure_stays_unsupported_with_full_text(user):
+def test_t1b_a_wrong_figure_stays_unsupported_with_full_text(user, monkeypatch):
+    # Before DEF-009-C this read `unsupported` from the answer's event. That event no longer carries a blocked
+    # answer's text, so the same assertion is made on the checker's own result; the event keeps only the count.
+    results = _checker_results(monkeypatch)
     att = _upload(user, "lease.pdf", _lease_pdf())
     stage = _answer_stage(_run(user, WRONG, [att]))
-    assert stage["unsupported"] == [WRONG]
+    assert results[-1]["unsupported"] == [WRONG]
+    assert stage["unsupported_count"] == 1 and WRONG not in str(stage)
 
 
 # ---- T2: test-sized version of the measurement ----------------------------------------------------------------------
@@ -164,14 +183,17 @@ def test_t3b_a_limited_document_downgrades_pass_but_never_lifts_block():
 
 @pytest.mark.django_db
 @override_settings(VERIFY_FULLTEXT_DOC_MAX_CHARS=100)
-def test_t3c_the_founder_is_told_when_a_document_was_too_large(user):
+def test_t3c_the_founder_is_told_when_a_document_was_too_large(user, monkeypatch):
+    # The `unsupported` assertion now reads the checker's own result (DEF-009-C: a blocked answer's event carries no
+    # answer text); the warning and its note are still checked on the events the founder's browser receives.
+    results = _checker_results(monkeypatch)
     att = _upload(user, "lease.pdf", _lease_pdf())
     events = _run(user, CLAIM, [att])
     warnings = [d for e, d in events if e == "warning" and d.get("code") == "verification_limited"]
     assert len(warnings) == 1 and "lease.pdf" in warnings[0]["message"]
     stage = _answer_stage(events)
     assert warnings[0]["message"] in stage["notes"]
-    assert stage["unsupported"] == [CLAIM]         # past the cap the segments are what was checked, and it says so
+    assert results[-1]["unsupported"] == [CLAIM]   # past the cap the segments are what was checked, and it says so
 
 
 def test_t4_total_cap_order_and_no_truncation():

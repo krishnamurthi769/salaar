@@ -12,6 +12,7 @@ Layers run in order and each one logs its decision. Three boundaries matter:
 from __future__ import annotations
 
 import logging
+import re
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -69,6 +70,26 @@ def _estimate_request_tokens(*, messages, reply_cap: int, workers, owner, goal: 
     main = estimate_tokens("\n".join(m.text_content for m in messages)) + int(reply_cap or 0)
     return main + _specialist_tokens(workers=workers, owner=owner, goal=goal, deliverables=deliverables,
                                      evidence=evidence)
+
+
+def _wire_verdict(payload: dict) -> dict:
+    """DEF-009-C (SIGN-24): what the browser receives of the answer check's result.
+
+    A delivered answer's result is sent whole: its text is on screen anyway. A BLOCKED answer's result is sent without
+    any of the answer's text - the unsupported and unsourced-money sentences become counts, and a note that quotes the
+    answer loses its quote - so a blocked answer reaches the browser nowhere, not even in this event. The verdict and
+    the block's causes are decided from the full result before this is called; this only shapes what is sent.
+    """
+    if payload.get("passed", True):
+        return payload
+    wire = dict(payload)
+    wire["unsupported_count"] = len(payload.get("unsupported") or [])
+    wire["unsupported"] = []
+    wire["unsourced_money_count"] = len(payload.get("unsourced_money") or [])
+    wire["unsourced_money"] = []
+    quoted = re.compile(r':\s*"[^"]*"\s*$')
+    wire["notes"] = [quoted.sub(".", note) for note in (payload.get("notes") or [])]
+    return wire
 
 
 def _block_causes(answer_status, payload, critic_eval) -> tuple[list[str], list[str]]:
@@ -965,7 +986,7 @@ class ChatPipeline:
                     verdict_payload["status"] = "BLOCK"
 
             verdict_payload["execution_id"] = exec_id
-            yield ("verification", {"stage": "answer", **verdict_payload})
+            yield ("verification", {"stage": "answer", **_wire_verdict(verdict_payload)})
 
         # Deliverable Release Gate: Hard Critic Gate (PASS / PASS_WITH_DISCLOSURES vs BLOCK)
         critic_status = verdict_payload.get("status", "PASS") if verdict_payload else "PASS"

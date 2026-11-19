@@ -5,7 +5,7 @@ event: verification
 data: {"stage": "critic_agent", "verdict": "PASS", "passed": true, "findings_count": 0, "violations": [], "summary": "test", "execution_id": "00000000000000000000000000000000"}
 
 event: verification
-data: {"stage": "answer", "status": "BLOCK", "passed": false, "faithfulness": 0.1, "checked": 3, "unsupported": ["an unsupported claim"], "pii_leaks": [], "scope_ok": true, "execution_id": "00000000000000000000000000000000"}
+data: {"stage": "answer", "status": "BLOCK", "passed": false, "faithfulness": 0.1, "checked": 3, "unsupported": [], "pii_leaks": [], "scope_ok": true, "execution_id": "00000000000000000000000000000000", "unsupported_count": 1, "unsourced_money_count": 0, "unsourced_money": [], "notes": []}
 
 event: warning
 data: {"code": "critic_blocked_deliverable", "reason": "unsupported_claims", "reasons": ["unsupported_claims"], "message": "SALAAR blocked this answer because 1 of its 3 checked claims are not supported by the sources it was given.", "execution_id": "00000000000000000000000000000000"}

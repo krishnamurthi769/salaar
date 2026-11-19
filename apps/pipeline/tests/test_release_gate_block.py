@@ -88,3 +88,125 @@ def test_budget_and_plan_sentences_are_not_exempt_from_grounding(sentence):
     from apps.guardrails.output import _NOT_A_CLAIM
 
     assert _NOT_A_CLAIM.match(sentence) is None, f"exempted from grounding: {sentence!r}"
+
+
+# --------------------------------------------------------------------------- DEF-009-C: a blocked answer emits no answer text
+# Advisor amendment A2 (2026-11-11), required before any streaming change (owner, master prompt Phase 2): a blocked run
+# must send the browser nothing of the answer it blocked - no `token`, and no answer sentence inside any other event.
+# The block is caused by a failing Critic; the answer check (`verify`) is the REAL one, so its own payload is tested too.
+
+def _blocked_run_with_the_answer(monkeypatch):
+    import apps.guardrails.critic as critic_mod
+    from apps.billing.services import TokenService
+    from apps.conversations.services import ensure_conversation
+    from apps.llm.providers.fake import FakeProvider
+    from apps.llm.router import ModelRouter
+    from apps.pipeline.pipeline import ChatPipeline
+
+    class Recording(ModelRouter):
+        def __init__(self):
+            super().__init__(providers={"fake": FakeProvider()})
+            self.answer = ""
+
+        def stream(self, messages, **kwargs):
+            for chunk in super().stream(messages, **kwargs):
+                self.answer += chunk
+                yield chunk
+
+    monkeypatch.setattr(critic_mod.CriticAgent, "evaluate", staticmethod(lambda *a, **k: _critic(False)))
+    user = get_user_model().objects.create_user(email="def-009-c@example.com", password="x")
+    TokenService.ensure_signup_grant(user)
+    conversation = ensure_conversation(user=user, opening_message=QUERY)
+    router = Recording()
+    events = list(ChatPipeline(router=router, verify_enabled=True).run(QUERY, owner=user, conversation=conversation))
+    return router.answer, events
+
+
+def _sentences(text):
+    import re
+
+    return [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", text) if len(s.strip()) >= 25]
+
+
+@pytest.mark.django_db
+def test_def_009_c_a_blocked_run_emits_no_token(monkeypatch):
+    answer, events = _blocked_run_with_the_answer(monkeypatch)
+    assert answer.strip(), "precondition: the model wrote an answer that was then blocked"
+    assert [d for e, d in events if e == "done"][-1]["status"] == "failed_verification"   # precondition
+    assert not [d for e, d in events if e == "token"], "a blocked run streamed answer text"
+
+
+@pytest.mark.django_db
+def test_def_009_c_no_event_carries_a_sentence_of_the_blocked_answer(monkeypatch):
+    import json
+
+    answer, events = _blocked_run_with_the_answer(monkeypatch)
+    wire = json.dumps(events, default=str, ensure_ascii=False)
+    leaked = [s for s in _sentences(answer) if s in wire]
+    assert not leaked, f"the blocked answer reached the browser inside an event: {leaked[:3]}"
+
+
+@pytest.mark.django_db
+def test_def_009_c_an_unsourced_money_block_sends_no_money_sentence(monkeypatch):
+    """A real unsourced-money block (the real `verify`): the money sentence reaches the browser nowhere - not in
+    `unsourced_money`, not quoted in `notes` - and its count is still sent."""
+    import json
+
+    from apps.billing.services import TokenService
+    from apps.conversations.models import Conversation
+    from apps.llm.providers.fake import FakeProvider
+    from apps.llm.router import ModelRouter
+    from apps.pipeline.pipeline import ChatPipeline
+    from apps.pipeline.tests.test_def_cc_041_lookup import _lease
+    from rest_framework.test import APIClient
+
+    money_sentence = "Your total monthly outlay is ₹25,000, payable on the 5th of every month."
+
+    class FixedAnswer(ModelRouter):
+        def __init__(self):
+            super().__init__(providers={"fake": FakeProvider()})
+
+        def stream(self, messages, **kwargs):
+            yield money_sentence
+
+    user = get_user_model().objects.create_user(email="def-009-c-money@example.com", password="x" * 12)
+    TokenService.ensure_signup_grant(user)
+    client = APIClient()
+    client.force_authenticate(user=user)
+    conversation = Conversation.objects.create(user=user, title="DEF-009-C")
+    events = list(ChatPipeline(router=FixedAnswer(), verify_enabled=True, agents_enabled=False).run(
+        "What's my monthly rent?", owner=user, conversation=conversation, attachments=[_lease(client)]))
+    done = [d for e, d in events if e == "done"][-1]
+    assert done["status"] == "failed_verification", done                       # precondition: a money block
+    warning = next(d for e, d in events if e == "warning" and d.get("code") == "critic_blocked_deliverable")
+    assert "unsourced_money" in warning["reasons"]                              # precondition: the cause is money
+    assert money_sentence not in json.dumps(events, default=str, ensure_ascii=False), "the blocked money sentence reached the browser"
+    assert "25,000" not in json.dumps(events, default=str, ensure_ascii=False), "the blocked money figure reached the browser"
+    answer_stage = next(d for e, d in events if e == "verification" and d.get("stage") == "answer")
+    assert answer_stage["unsourced_money_count"] == 1 and answer_stage["unsourced_money"] == []
+
+
+@pytest.mark.django_db
+def test_def_009_c_a_delivered_answers_event_is_unchanged(monkeypatch):
+    """Only a BLOCKED answer's event loses its text: a delivered answer is on screen anyway, and its event still
+    carries the checker's unsupported sentences (which the DEF-CC-023/024 checks read)."""
+    import apps.guardrails.critic as critic_mod
+    import apps.guardrails.output as output_mod
+    from apps.billing.services import TokenService
+    from apps.pipeline.pipeline import ChatPipeline
+
+    checked, real = [], output_mod.verify
+
+    def spy(*a, **k):
+        verdict = real(*a, **k)
+        checked.append(verdict.as_dict())
+        return verdict
+    monkeypatch.setattr(output_mod, "verify", spy)
+    monkeypatch.setattr(critic_mod.CriticAgent, "evaluate", staticmethod(lambda *a, **k: _critic(True)))
+    user = get_user_model().objects.create_user(email="def-009-c-delivered@example.com", password="x")
+    TokenService.ensure_signup_grant(user)
+    events = list(ChatPipeline(verify_enabled=True).run(QUERY, owner=user))
+    assert [d for e, d in events if e == "done"][-1]["status"] == "done"          # precondition: delivered
+    stage = next(d for e, d in events if e == "verification" and d.get("stage") == "answer")
+    assert checked[-1]["unsupported"], "precondition: the checker found unsupported sentences"
+    assert stage["unsupported"] == checked[-1]["unsupported"]
