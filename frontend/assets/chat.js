@@ -280,7 +280,7 @@ function startEdit(article) {
     if (!edited || state.streaming) return;
     const id = article.dataset.messageId;
     removeFrom(article);
-    send(edited, [], null, null, { editOf: id });
+    send(edited, [], null, null, { editOf: id, files: article._files || [] });
   });
 }
 
@@ -1421,6 +1421,7 @@ async function removeAttachment(localId) {
 
 /** Compact preview of the files that went out with a user message. */
 function renderUserAttachments(article, items) {
+  article._files = items;   // item 6: an edit carries these to the edited question
   if (!items.length) return;
   const row = document.createElement("div");
   row.className = "msg-user-attachment-preview";
@@ -1564,7 +1565,8 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
   const userArticle = options.questionArticle ?? addMessage("user");
   if (!options.questionArticle) {
     textNode(userArticle).textContent = displayLabel || text;
-    renderUserAttachments(userArticle, sentAttachments);
+    // Item 6 (D1 a): an edited question shows the files the original was sent with, as the server now links them.
+    renderUserAttachments(userArticle, [...(options.files ?? []), ...sentAttachments]);
   }
   syncWatermark();
 
@@ -2107,6 +2109,13 @@ async function openConversation(id) {
     if (message.role === "user") {
       textNode(article).textContent = message.content ?? "";
       setQuestionId(article, message.id, message.edited);
+      // DEF-CC-008: the files sent with this turn, exactly as the live send showed them.
+      // A thumbnail is only trusted when it is an inline image data URI.
+      const SAFE_THUMB = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+      renderUserAttachments(article, (message.attachments ?? []).map((a) => ({
+        name: a.filename ?? "attachment",
+        thumb: a.is_image && SAFE_THUMB.test(a.thumbnail_data_uri ?? "") ? a.thumbnail_data_uri : null,
+      })));
     } else {
       const content = message.content ?? "";
       if (content.startsWith("[DELIVERABLE BLOCKED")) {

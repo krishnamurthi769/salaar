@@ -206,7 +206,8 @@ class ChatPipeline:
             idem_key: str | None = None,
             regenerate_question=None,
             edit_of=None,
-            server_buffer_financials: bool | None = None) -> Iterator[Event]:
+            server_buffer_financials: bool | None = None,
+            link_attachments: list | None = None) -> Iterator[Event]:
         """Run one turn.
 
         `skip_clarify` exists for missions. In a conversation, stopping to ask one better
@@ -267,6 +268,10 @@ class ChatPipeline:
                     ]
                     user_message = regenerate_question if regenerate_question is not None else append_message(
                         conversation=conversation, role="user", content=text, replaces=edit_of)
+                    if edit_of is not None:
+                        # Item 6 (SIGN-30, D1 a): the edited question keeps the files the original was sent with.
+                        from apps.conversations.models import ConversationAttachment
+                        ConversationAttachment.objects.filter(message=edit_of).update(message=user_message)
             except StaleConversation:
                 yield ("error", {"code": "conversation_changed", "message": STALE_MESSAGE, "retryable": False,
                                  "execution_id": exec_id})
@@ -275,12 +280,25 @@ class ChatPipeline:
             # The live page learns the stored question's id, so it can offer Edit and Regenerate on it.
             yield ("question", {"question_id": str(user_message.id), "edited": edit_of is not None,
                                 "execution_id": exec_id})
+            # DEF-CC-008: the files the person sent WITH this message belong to it, so a
+            # restored thread shows them on the right turn. Only files explicitly attached to
+            # this send are passed here (never ones inherited from earlier turns), and a file
+            # already tied to an earlier message is never re-pointed.
+            if link_attachments:
+                from apps.conversations.models import ConversationAttachment
+                ConversationAttachment.objects.filter(
+                    id__in=[a.id for a in link_attachments],
+                    conversation=conversation,
+                    message__isnull=True,
+                ).update(message=user_message)
 
         # Attachment classification: direct argument or retrieve from active conversation
         effective_attachments = list(attachments or [])
         if not effective_attachments and conversation:
             try:
-                effective_attachments = list(conversation.attachments.all())
+                # Item 6 (SIGN-30, D2 a): only files sent with a live question - what the conversation shows.
+                effective_attachments = list(conversation.attachments.filter(
+                    message__isnull=False, message__replaced_at__isnull=True))
             except Exception:
                 effective_attachments = []
 

@@ -49,12 +49,17 @@ def test_scenario_01_context_binding_pitch_deck_for_this(brand_posters):
     user = User.objects.create_user(email="founder1@starto.in", password="ValidPassword123!")
     TokenService.ensure_signup_grant(user)
     conv = Conversation.objects.create(user=user, title="Brand Strategy Deck")
+    # Item 6 (SIGN-30, D2 a): "for this" reads the files sent with the conversation's live questions, so the posters
+    # are sent with an earlier question, as they are in the app. (A file on no question is no longer read.)
+    from apps.conversations.services import append_message
+    sent_with = append_message(conversation=conv, role="user", content="Here are our two brand posters.")
 
-    # Attach the two brand posters to the conversation
+    # Attach the two brand posters to the conversation, on the question they were sent with
     for poster in brand_posters:
         ConversationAttachment.objects.create(
             user=user,
             conversation=conv,
+            message=sent_with,
             file=poster,
             filename=poster.name,
             content_type="image/png",

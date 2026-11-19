@@ -177,8 +177,13 @@ def test_a_scan_carried_in_the_conversation_is_named_to_the_model_not_hidden(cli
     this message), but the model is told the scan could not be read, instead of being told to say nothing."""
     _, scan = _upload(client, SCAN, _scan_pdf())
     conversation = Conversation.objects.create(user=user, title="Next step")
+    # Item 6 (SIGN-30, D2 a): a follow-up reads the files sent with the conversation's live questions, so the scan is
+    # sent with an earlier question, as it is in the app. (A file on no question is no longer read.)
+    from apps.conversations.services import append_message
+    sent_with = append_message(conversation=conversation, role="user", content="Here is my business plan.")
     scan.conversation = conversation
-    scan.save(update_fields=["conversation"])
+    scan.message = sent_with
+    scan.save(update_fields=["conversation", "message"])
 
     router, events = _run(user, "What should I do next with this plan?", conversation=conversation)
 

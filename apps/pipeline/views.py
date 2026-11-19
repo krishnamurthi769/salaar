@@ -234,6 +234,8 @@ class ChatView(APIView):
 
         attachment_ids = payload.validated_data.get("attachment_ids") or []
         attachments = []
+        #: Files sent explicitly with THIS message — the only ones linked to it (DEF-CC-008).
+        explicit_attachments: list = []
         if attachment_ids:
             from apps.conversations.models import ConversationAttachment
             qs = ConversationAttachment.objects.filter(id__in=attachment_ids, user=user)
@@ -241,12 +243,19 @@ class ChatView(APIView):
                 qs = qs.filter(Q(organization=org) | Q(organization__isnull=True))
             att_map = {str(a.id): a for a in qs}
             attachments = [att_map[str(aid)] for aid in attachment_ids if str(aid) in att_map]
+            # Item 6 (SIGN-30): a file already in another conversation is neither read nor linked here.
+            attachments = [a for a in attachments if a.conversation_id in (None, conversation.id)]
             qs.filter(conversation__isnull=True).update(conversation=conversation)
+            explicit_attachments = list(attachments)
         elif conversation is not None:
             # Multi-turn continuity: inherit attachments from immediate prior turn
             from apps.conversations.models import ConversationAttachment
             recent_atts = list(ConversationAttachment.objects.filter(
-                conversation=conversation, user=user
+                conversation=conversation, user=user,
+                # Item 6 (SIGN-30, D2 a): only files sent with live questions - what the conversation shows; for an
+                # edit, only up to the question being edited, since everything after it is being replaced.
+                message__isnull=False, message__replaced_at__isnull=True,
+                **({"message__seq__lte": replacement["edit_of"].seq} if replacement.get("edit_of") is not None else {}),
             ).order_by("-created_at")[:5])
             if recent_atts:
                 attachments = list(reversed(recent_atts))
@@ -275,6 +284,7 @@ class ChatView(APIView):
                                                 correlation_id=correlation_id,
                                                 attachments=attachments,
                                                 **replacement,
+                                                link_attachments=explicit_attachments,
                                                 idem_key=str(idempotency_key) if idempotency_key else None)):
                     if recorder is not None:
                         recorder.note(event, data)

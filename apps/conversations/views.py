@@ -70,7 +70,7 @@ class ConversationDetailView(OwnerScopedView, RetrieveUpdateDestroyAPIView):
     def get_queryset(self):
         return (
             self.owned_queryset().annotate(message_count=Count("messages", filter=Q(messages__replaced_at__isnull=True)))
-            .prefetch_related("messages")
+            .prefetch_related("messages", "messages__attachments")
         )
 
 

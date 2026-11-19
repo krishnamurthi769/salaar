@@ -76,13 +76,32 @@ class MessageSerializer(serializers.ModelSerializer):
     claim_evidence = serializers.SerializerMethodField()
     #: Item 5 (SIGN-29, D3): an edited question says so.
     edited = serializers.SerializerMethodField()
+    #: DEF-CC-008: the files sent with this message, so a restored thread shows them on the
+    #: turn they belong to. Metadata and the image thumbnail only — never the file itself.
+    attachments = serializers.SerializerMethodField()
 
     class Meta:
         model = Message
         fields = ("id", "role", "content", "seq", "tokens_in", "tokens_out",
-                  "as_of", "citations", "claim_evidence", "edited", "created_at")
+                  "as_of", "citations", "claim_evidence", "edited", "attachments", "created_at")
         read_only_fields = ("id", "role", "content", "seq", "tokens_in", "tokens_out",
                             "as_of", "citations", "created_at")
+
+    def get_attachments(self, obj):
+        if obj.role != Message.Role.USER:
+            return []
+        # Ordered by upload time so the chips read in the order the person picked them.
+        return [
+            {
+                "id": str(a.id),
+                "filename": a.filename,
+                "content_type": a.content_type,
+                "file_size": a.file_size,
+                "is_image": a.is_image,
+                "thumbnail_data_uri": a.thumbnail_data_uri if a.is_image else "",
+            }
+            for a in sorted(obj.attachments.all(), key=lambda a: a.created_at)
+        ]
 
     def get_edited(self, obj) -> bool:
         return obj.replaces_id is not None
