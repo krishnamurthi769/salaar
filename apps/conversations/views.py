@@ -125,6 +125,13 @@ class ConversationAttachmentUploadView(OwnerScopedView, APIView):
                 {"code": "malicious_file", "message": str(exc)},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        except UnsupportedDocumentType:
+            # UPLOAD-SIZE-01: the size check raises this for a file over 25 MB. It used to escape as a 500;
+            # it is a clear 413 the chat already words as "too large".
+            return Response(
+                {"code": "file_too_large", "message": "This file is larger than 25 MB."},
+                status=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            )
 
         ext = Path(filename).suffix.lower()
         is_image = ext in self.IMAGE_EXTENSIONS
