@@ -177,43 +177,43 @@ def deliverables_from_clarify_answer(text: str) -> list[str]:
 _BUSINESS_KINDS = (
     ("food", re.compile(
         r"(?i)\b(restaurant|cafe|coffee|tea\s*shop|chai|bakery|cloud\s*kitchen|"
-        r"tiffin|dhaba|catering|food|juice|snack|sweet|biryani|hotel|mess)\b"),
+        r"tiffin|dhaba|catering|food|juice|snack|sweet|biryani|hotel|mess)(?:s|es)?\b"),
      ["What it will cost to open", "How many customers a day to break even",
       "Where to source supplies and raw material", "Licences, FSSAI and local permissions"]),
     ("retail", re.compile(
         r"(?i)\b(shop|store|retail|kirana|boutique|supermarket|outlet|"
-        r"grocery|stationery|garment|mobile\s*shop|pharmacy)\b"),
+        r"grocery|stationery|garment|mobile\s*shop|pharmacy)(?:s|es)?\b"),
      ["What stock to buy first", "Rent versus footfall — is this spot worth it",
       "Where to source at a good price", "What margin to expect"]),
     ("app", re.compile(
         r"(?i)\b(app|application|software|saas|platform|website|"
-        r"web\s*app|tool|dashboard|ai\s*product|api)\b"),
+        r"web\s*app|tool|dashboard|ai\s*product|api)(?:s|es)?\b"),
      ["Will people actually use it", "What it costs to build a first version",
       "How to get the first hundred users", "Whether to charge, and how much"]),
     ("education", re.compile(
         r"(?i)\b(school|academy|institute|edtech|course|students|"
         r"teaching|exam|skill\s*centre|coaching|tuition|classes|"
-        r"training\s*centre|learning\s*centre)\b"),
+        r"training\s*centre|learning\s*centre)(?:s|es)?\b"),
      ["How to price the course", "How to reach the first batch of students",
       "What makes parents or learners trust you", "Online, offline or both"]),
     ("service", re.compile(
-        r"(?i)\b(service|consult|agency|freelanc|salon|repair|tuition|coaching|"
-        r"classes|training|cleaning|design|marketing|content|photograph)\b"),
+        r"(?i)\b(service|consult\w*|agency|freelanc\w*|salon|repair|tuition|coaching|"
+        r"classes|training|cleaning|design|marketing|content|photograph\w*)(?:s|es)?\b"),
      ["How to price the work", "How to get the first few clients",
       "Whether to hire or stay solo", "How to keep clients coming back"]),
     ("delivery", re.compile(
         r"(?i)\b(delivery|logistics|courier|transport|fleet|last\s*mile|"
-        r"shipping|warehouse|3pl)\b"),
+        r"shipping|warehouse|3pl)(?:s|es)?\b"),
      ["What it costs per delivery", "How to get your first business clients",
       "Vehicle versus rider model", "Where the margin actually leaks"]),
     ("making", re.compile(
-        r"(?i)\b(manufactur|factory|produce|production|workshop|handmade|"
-        r"craft|textile|garment\s*unit|assembly|unit)\b"),
+        r"(?i)\b(manufactur\w*|factory|produce|production|workshop|handmade|"
+        r"craft|textile|garment\s*unit|assembly|unit)(?:s|es)?\b"),
      ["What the machine and setup cost", "Minimum order quantity to be viable",
       "Where to find buyers", "What certifications are needed"]),
     ("farm", re.compile(
         r"(?i)\b(farm|agri|dairy|poultry|nursery|organic|crop|"
-        r"vegetable|milk|goat|fish\s*farm)\b"),
+        r"vegetable|milk|goat|fish\s*farm)(?:s|es)?\b"),
      ["What the first season costs", "Where to sell — mandi, direct or contract",
       "What the yield and loss risk looks like", "Subsidies or schemes you can use"]),
 )
@@ -234,15 +234,38 @@ _CITY_SUGGESTIONS = (
 LOCAL_KINDS = frozenset({"food", "retail", "service", "delivery", "making", "farm", "education"})
 
 
+#: DEF-CC-045 (SIGN-36, D3 a): someone investing in or backing a startup is not its founder. Asked first, so
+#: "backing an agri-tech startup" is not offered a farmer's questions. Only the investor's own role counts: a founder
+#: who wants to "pitch to an angel investor" is still a founder.
+_INVESTING = re.compile(
+    r"(?i)\b(?:i\s*(?:am|'m)\s+an?\s+(?:angel\s+)?investor|as\s+an?\s+(?:angel\s+)?investor|venture\s+capitalist|"
+    r"(?:should\s+i\s+)?invest(?:ing)?\s+in\s+(?:an?|this|the)\s+(?:[\w-]+\s+){0,3}?(?:startup|company|business)|"
+    r"backing\s+(?:an?|this|the)\s+(?:[\w-]+\s+){0,3}?(?:startup|company|founder|business))")
+_INVESTING_OPTIONS = ["What to check in the founders", "How big the market really is",
+                      "The main risks", "What a fair deal looks like"]
+
+
 def business_kind(text: str) -> str | None:
-    """The kind of venture, if the person named one."""
-    for name, pattern, _options in _BUSINESS_KINDS:
-        if pattern.search(text or ""):
-            return name
-    return None
+    """The kind of venture, if the person named one.
+
+    DEF-CC-045 (SIGN-36, D1 a): the kind mentioned FIRST wins, because that is usually what they are starting -
+    "a laundry pickup service for students" is a service, not education. It used to be the first kind in this list
+    with any matching word, wherever it appeared. Ties keep the list's order.
+    """
+    text = text or ""
+    if _INVESTING.search(text):
+        return "investing"
+    best: tuple[tuple[int, int], str] | None = None
+    for order, (name, pattern, _options) in enumerate(_BUSINESS_KINDS):
+        match = pattern.search(text)
+        if match and (best is None or (match.start(), order) < best[0]):
+            best = ((match.start(), order), name)
+    return best[1] if best else None
 
 
 def options_for_kind(kind: str | None) -> list[str]:
+    if kind == "investing":
+        return list(_INVESTING_OPTIONS)
     for name, _pattern, options in _BUSINESS_KINDS:
         if name == kind:
             return list(options)

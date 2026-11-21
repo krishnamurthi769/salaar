@@ -2015,6 +2015,8 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
                       ${escapeHtml(option)}${option === q.default ? ' <span class="chip-def">suggested</span>' : ""}
                     </button>`).join("")}</div>`
                 : "";
+              // DEF-CC-045 (SIGN-36, D2 a): the box starts empty. The suggestion is only the "suggested" mark on its
+              // chip; pre-filling it made a typed answer stick to the end of the suggestion.
               return `
               <fieldset data-question-index="${idx}">
                 <legend>${escapeHtml(q.question ?? q.text ?? "")}</legend>
@@ -2022,7 +2024,7 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
                 <div class="clarify-custom-wrap">
                   <input type="text" class="clarify-custom-input" data-input-index="${idx}"
                          placeholder="Or type custom answer (e.g. ₹7.5 lakh, specific location)..."
-                         value="${escapeHtml(q.default || "")}">
+                         value="">
                   <button class="btn sm clarify-custom-btn" type="button" data-submit-index="${idx}">Submit</button>
                 </div>
                 ${q.why ? `<p class="muted small">${escapeHtml(q.why)}</p>` : ""}
