@@ -682,18 +682,84 @@ function wtFinalizeOpen(panel, state) {
   });
 }
 
+/* DEF-CC-047 / DEF-CC-048 (SIGN-34): the sources under an answer are one row per file, never one row per passage.
+   Each row names the file, the answer's [n] numbers that point at it (n = the passage's place in the list, as the
+   model was given them) and where in the file; a date only when the source has one, never "undated". The list is
+   redrawn, never appended, and is drawn again after a reload from the stored citations. */
+const CITE_SPLIT = " · ";   // " · ": an attachment's title is "<file> · <where>"
+
+function citationName(c) {
+  return c.filename || String(c.title || c.source || "Source").split(CITE_SPLIT)[0];
+}
+
+function citationKey(c) {
+  return c.attachment_id || c.document_id || citationName(c);
+}
+
+/** Where in the file one passage is: only what the source really has, never invented. */
+function citationPlace(c) {
+  const loc = c.location || {};
+  if (loc.page != null) return { page: Number(loc.page) };
+  if (loc.slide != null) return { slide: Number(loc.slide) };
+  if (loc.sheet) {
+    const where = loc.cell_range ? `${loc.sheet}!${loc.cell_range}` : loc.row != null ? `${loc.sheet} row ${loc.row}` : String(loc.sheet);
+    return { name: where };
+  }
+  if (loc.section) return { name: String(loc.section) };
+  // Older citations carry the place only in their title: "lease.pdf · page 2".
+  const suffix = String(c.title || "").split(CITE_SPLIT)[1] || "";
+  const page = suffix.match(/^page (\d+)$/i);
+  if (page) return { page: Number(page[1]) };
+  const slide = suffix.match(/^slide (\d+)$/i);
+  if (slide) return { slide: Number(slide[1]) };
+  return suffix ? { name: suffix } : {};
+}
+
+function placesText(group) {
+  const nums = (list) => [...new Set(list)].sort((a, b) => a - b);
+  const parts = [];
+  const pages = nums(group.pages);
+  const slides = nums(group.slides);
+  if (pages.length) parts.push(`${pages.length === 1 ? "page" : "pages"} ${pages.join(", ")}`);
+  if (slides.length) parts.push(`${slides.length === 1 ? "slide" : "slides"} ${slides.join(", ")}`);
+  parts.push(...new Set(group.names));
+  const MAX = 8;
+  const flat = parts.join(", ").split(", ");
+  return flat.length > MAX ? `${flat.slice(0, MAX).join(", ")} … and ${flat.length - MAX} more` : parts.join(", ");
+}
+
 function renderCitations(article, citations) {
-  if (!citations?.length) return;
+  const body = bubble(article);
+  body.querySelector(".citations")?.remove();
+  const usable = (citations ?? []).filter((c) => c && !c.none);
+  if (!usable.length) return;
+  const groups = new Map();
+  usable.forEach((c, index) => {
+    const key = citationKey(c);
+    if (!groups.has(key)) groups.set(key, { name: citationName(c), numbers: [], pages: [], slides: [], names: [], dates: [] });
+    const group = groups.get(key);
+    group.numbers.push(index + 1);
+    const place = citationPlace(c);
+    if (place.page != null && !Number.isNaN(place.page)) group.pages.push(place.page);
+    else if (place.slide != null && !Number.isNaN(place.slide)) group.slides.push(place.slide);
+    else if (place.name) group.names.push(place.name);
+    if (c.as_of) group.dates.push(String(c.as_of));
+  });
   const list = document.createElement("ul");
   list.className = "citations";
   list.setAttribute("aria-label", "Sources");
-  list.innerHTML = citations.map((c) => `
+  list.dataset.files = String(groups.size);
+  list.innerHTML = [...groups.values()].map((g) => {
+    const latest = g.dates.sort().at(-1);
+    const meta = [g.numbers.map((n) => `[${n}]`).join(" "), placesText(g),
+      latest ? `as of ${formatDate(latest) ?? latest}` : ""].filter(Boolean).join(" · ");
+    return `
     <li>
-      <span class="cite-title">${escapeHtml(c.title)}</span>
-      <span class="cite-meta">${escapeHtml(c.source_ref ?? c.source ?? "")}${
-        c.as_of ? ` · as of ${escapeHtml(formatDate(c.as_of) ?? c.as_of)}` : " · undated"}</span>
-    </li>`).join("");
-  bubble(article).appendChild(list);
+      <span class="cite-title">${escapeHtml(g.name)}</span>
+      <span class="cite-meta">${escapeHtml(meta)}</span>
+    </li>`;
+  }).join("");
+  body.appendChild(list);
 }
 
 function renderAsOf(article, asOf) {
@@ -1005,7 +1071,7 @@ function noteOnAnswer(article, text) {
  * the line never calls them all "your documents": it points at the list of sources directly beneath it, which names
  * each one. `listed` is false when no source list is shown, and the line then does not say "listed below".
  */
-function basisLine(provenance, { listed = true } = {}) {
+function basisLine(provenance, { listed = true, files = 0 } = {}) {
   const unreadable = provenance.unreadable ?? [];
   const names = unreadable.map((name) => `"${name}"`).join(", ");
   const couldNot = unreadable.length
@@ -1013,7 +1079,8 @@ function basisLine(provenance, { listed = true } = {}) {
     : "";
   if (provenance.evidence) {
     const n = Number(provenance.evidence);
-    const based = `Based on ${n} passage${n === 1 ? "" : "s"}${listed ? ", listed below" : ""}.`;
+    const from = listed && files ? ` from ${files} file${files === 1 ? "" : "s"}` : "";
+    const based = `Based on ${n} passage${n === 1 ? "" : "s"}${from}${listed ? ", listed below" : ""}.`;
     return couldNot ? `${based} ${couldNot}` : based;
   }
   return couldNot || "Answered from general knowledge, not from your documents.";
@@ -1026,7 +1093,7 @@ function renderBasis(article, provenance) {
   const sources = body.querySelector(".citations");
   const line = document.createElement("p");
   line.className = "basis";
-  line.textContent = basisLine(provenance, { listed: Boolean(sources) });
+  line.textContent = basisLine(provenance, { listed: Boolean(sources), files: Number(sources?.dataset.files) || 0 });
   body.insertBefore(line, sources ?? null);
 }
 
@@ -1685,6 +1752,7 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
   let firstTokenSeen = false;
   // DEF-CC-041 Part D: the timeline claims only what this run actually reported.
   let ranSpecialist = false, ranCritic = false, plannedAgents = null;
+  const liveCitations = [];   // DEF-CC-047: every source this answer has received, redrawn as one row per file
   // Option A: no words are shown before the whole answer is checked; say so honestly if that takes a while.
   let settled = false, slowShown = false;
   const slowTimer = setTimeout(() => {
@@ -1858,7 +1926,9 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
           }
           case "citation":
             if (!data.none) {
-              renderCitations(answer, [data]);
+              liveCitations.push(data);
+              // A held-back or failed answer shows no sources (its card replaced the answer).
+              if (!answer._blockCard && answer.dataset.verificationStatus !== "failed") renderCitations(answer, liveCitations);
             }
             break;
           case "lifecycle":
@@ -2058,9 +2128,8 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
             }
             if (answerText.trim()) paintAnswer(answer, answerText, true);
             renderAsOf(answer, data.as_of);
-            if (data.citations?.length && !answer.querySelector(".citations")) {
-              renderCitations(answer, data.citations);
-            }
+            // The stored list is authoritative: its order is the order of the answer's [n] numbers.
+            if (data.citations?.length) renderCitations(answer, data.citations);
             if (agents) {
               const summary = agents.querySelector('[data-role="summary"]');
               if (summary && data.agent_status) {
@@ -2264,6 +2333,7 @@ async function openConversation(id) {
           </div>`;
       } else {
         paintAnswer(article, content, true);
+        renderCitations(article, message.citations);   // DEF-CC-047 D3: the sources come back after a reload
       }
     }
   }

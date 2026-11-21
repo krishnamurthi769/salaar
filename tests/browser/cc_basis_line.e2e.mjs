@@ -109,14 +109,14 @@ async function read(streamText) {
 try {
   {
     const s = await read(answer({ evidence: 3, citations: CITES }));
-    expect("grounded", s.lines.length === 1 && s.lines[0] === "Based on 3 passages, listed below.",
+    expect("grounded", s.lines.length === 1 && s.lines[0] === "Based on 3 passages from 2 files, listed below.",
       `reads ${JSON.stringify(s.lines)}`);
     expect("grounded", s.above === true, "the line is not above the list of sources it points to");
     expect("grounded", !s.lines.join(" ").includes("your documents"), "calls every source \"your documents\"");
   }
   {
     const s = await read(answer({ evidence: 1, citations: CITES.slice(0, 1) }));
-    expect("one passage", s.lines[0] === "Based on 1 passage, listed below.", `reads ${JSON.stringify(s.lines)}`);
+    expect("one passage", s.lines[0] === "Based on 1 passage from 1 file, listed below.", `reads ${JSON.stringify(s.lines)}`);
   }
   {
     const s = await read(answer({ evidence: 0 }));
@@ -125,7 +125,7 @@ try {
   }
   {
     const s = await read(answer({ evidence: 2, citations: CITES.slice(0, 2), unreadable: ["scan.pdf"] }));
-    expect("unreadable file", s.lines[0] === 'Based on 2 passages, listed below. Could not read "scan.pdf": no text in it (a scan or pictures of pages).',
+    expect("unreadable file", s.lines[0] === 'Based on 2 passages from 1 file, listed below. Could not read "scan.pdf": no text in it (a scan or pictures of pages).',
       `reads ${JSON.stringify(s.lines)}`);
   }
   {
