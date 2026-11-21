@@ -1471,6 +1471,12 @@ function renderKeepRow(article, items) {
   row.innerHTML = keepable.map((f) => {
     const id = f.attachmentId || f.id;
     const kept = typeof f.kept === "string" ? { state: f.kept } : f.kept;
+    // DEF-CC-050 (SIGN-35): a file with no readable text (a scan) is never offered for keeping, live or after a
+    // reload; the server would refuse it, and the composer chip already says so.
+    const scan = f.keepable === false || (f.pages && f.readablePages === 0);
+    if ((!kept || kept.state === "not_kept") && scan) {
+      return `<span class="file-kept" data-keep-state="not_keepable">${escapeHtml(f.name)}: Scans can't be kept yet</span>`;
+    }
     return kept && kept.state !== "not_kept"
       ? `<span class="file-kept" data-keep-state="${escapeHtml(kept.state)}">${escapeHtml(f.name)}: ${escapeHtml(keptWords(kept))}</span>`
       : `<button type="button" class="chip sm" data-keep-file="${escapeHtml(id)}">Keep ${escapeHtml(f.name)} in Documents</button>`;
@@ -2295,6 +2301,7 @@ async function openConversation(id) {
         name: a.filename ?? "attachment",
         thumb: a.is_image && SAFE_THUMB.test(a.thumbnail_data_uri ?? "") ? a.thumbnail_data_uri : null,
         id: a.id, isImage: Boolean(a.is_image), kept: a.kept,   // KEEP-FILE-01
+        keepable: a.keepable,   // DEF-CC-050
       })));
     } else {
       const content = message.content ?? "";

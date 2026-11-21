@@ -98,6 +98,7 @@ class MessageSerializer(serializers.ModelSerializer):
         if obj.role != Message.Role.USER:
             return []
         from apps.knowledge.knowledge_ingestion import keep_state
+        from apps.pipeline.context import attachment_readability
         # Ordered by upload time so the chips read in the order the person picked them.
         return [
             {
@@ -108,6 +109,8 @@ class MessageSerializer(serializers.ModelSerializer):
                 "is_image": a.is_image,
                 "thumbnail_data_uri": a.thumbnail_data_uri if a.is_image else "",
                 "kept": keep_state(a),   # KEEP-FILE-01
+                # DEF-CC-050 (SIGN-35): only a document with readable text can be kept; the keep endpoint refuses the rest.
+                "keepable": (not a.is_image) and attachment_readability(a)[0] > 0,
             }
             for a in sorted(obj.attachments.all(), key=lambda a: a.created_at)
         ]

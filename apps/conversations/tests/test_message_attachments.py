@@ -123,8 +123,9 @@ def test_restored_conversation_returns_attachments_on_the_right_message(client):
     assert [a["id"] for a in restored] == ids
     for a in restored:
         # Metadata only - never the file itself. KEEP-FILE-01 (SIGN-31) adds "kept": a status, not file content.
+        # DEF-CC-050 (SIGN-35) adds "keepable": whether it can be kept (a scan cannot), also a status.
         assert set(a) == {"id", "filename", "content_type", "file_size", "is_image",
-                          "thumbnail_data_uri", "kept"}
+                          "thumbnail_data_uri", "kept", "keepable"}
         assert a["is_image"] is False and a["thumbnail_data_uri"] == ""
         assert a["file_size"] > 0
     # Answers never carry the person's files.
