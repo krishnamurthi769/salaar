@@ -786,7 +786,9 @@ function renderDeliverable(article, data) {
   wrap.style.borderRadius = "8px";
   wrap.style.background = "#FFFDF8";
 
-  const apiBase = (window.SALAAR_CONFIG?.apiBase || "http://localhost:8000").replace(/\/$/, "");
+  // DEF-CC-052: a deployed page's apiBase is "" (its own address, DEPLOY-03). `||` took that for "missing" and sent the
+  // founder's download to localhost; `??` keeps "" and falls back only when no configuration was loaded at all.
+  const apiBase = (window.SALAAR_CONFIG?.apiBase ?? "http://localhost:8000").replace(/\/$/, "");
   const resolveUrl = (u) => {
     if (!u) return "";
     return u.startsWith("http://") || u.startsWith("https://") ? u : `${apiBase}${u.startsWith("/") ? "" : "/"}${u}`;
