@@ -106,9 +106,10 @@ class OutputVerdict:
     status: str = "PASS"  # "PASS", "PASS_WITH_DISCLOSURES", or "BLOCK"
     unsourced_money: list[str] = field(default_factory=list)   # DEF-CC-032: sentences that block on money
     faithfulness_blocked: bool = False                         # the ratio rule blocked (not only money)
+    instructions_echoed: bool = False                          # DEF-CC-053: the answer repeats SALAAR's instructions
 
     def as_dict(self) -> dict:
-        return {
+        payload = {
             "passed": self.passed,
             "status": self.status,
             "faithfulness": round(self.faithfulness, 3),
@@ -123,6 +124,10 @@ class OutputVerdict:
             "unsourced_money": [s[:160] for s in self.unsourced_money],
             "faithfulness_blocked": self.faithfulness_blocked,
         }
+        if self.instructions_echoed:
+            # DEF-CC-053: only when set, so every other answer's payload (and the stream) is byte-for-byte as before.
+            payload["instructions_echoed"] = True
+        return payload
 
 
 def _terms(text: str) -> set[str]:
@@ -420,6 +425,11 @@ def verify(
         notes.append("The answer makes checkable claims but no sources were retrieved.")
     if leaks:
         notes.append("The answer contained data that should not leave the system.")
+    # DEF-CC-053 (SIGN-40): SALAAR's own instructions are internal text, like a leaked secret. Applied last (below).
+    from apps.guardrails.echo import instructions_echoed
+    echoed = instructions_echoed(answer)
+    if echoed:
+        notes.append("The answer repeated SALAAR's own instructions instead of answering.")
 
     scope_ok = True
     if scope_classifier is not None and answer:
@@ -495,6 +505,11 @@ def verify(
             if status == "PASS":
                 status = "PASS_WITH_DISCLOSURES"
 
+    # DEF-CC-053 (SIGN-40). Last, after every other rule: it only ever raises a status to BLOCK, and changes no other
+    # field, so no verdict loosens and no other rule's result moves (governance rule 12, tighten only).
+    if echoed:
+        status = "BLOCK"
+
     passed = (status != "BLOCK")
     verdict = OutputVerdict(
         passed=passed,
@@ -510,12 +525,15 @@ def verify(
         sentences=sentences,
         unsourced_money=unsourced_money,
         faithfulness_blocked=faithfulness_blocked,
+        instructions_echoed=echoed,
     )
     record = {
         "event": "output_verification", "passed": passed, "status": status,
         "faithfulness": round(faithfulness, 3), "checked": checked,
         "unsupported": len(unsupported), "leaks": len(leaks),
     }
+    if echoed:
+        record["instructions_echoed"] = True
     if emit_counters:
         # D5 observability for the threshold review rule. Logged only: never part of the verdict.
         record.update(counters, topic_overlap=topic_overlap)

@@ -113,6 +113,12 @@ def _block_causes(answer_status, payload, critic_eval) -> tuple[list[str], list[
     if leaked:
         reasons.append("data_leak")
         sentences.append("SALAAR blocked this answer because it contained data that must not leave the system.")
+    echoed = bool(payload.get("instructions_echoed"))
+    if echoed:
+        # DEF-CC-053 (SIGN-40): first, because it is what happened; any other failed check follows from the copy.
+        reasons.append("instructions_echoed")
+        sentences.append("SALAAR blocked this answer because it repeated SALAAR's own working instructions "
+                         "instead of answering. Ask again.")
     if drifted:
         reasons.append("out_of_scope")
         sentences.append("SALAAR blocked this answer because it drifted outside what SALAAR covers.")
@@ -134,7 +140,8 @@ def _block_causes(answer_status, payload, critic_eval) -> tuple[list[str], list[
             sentences.append(f"SALAAR blocked this answer because {len(findings)} of the Critic's checks failed."
                              if findings else "SALAAR blocked this answer because the Critic's checks failed.")
     # Only when the ratio rule itself blocked; older payloads without the flag fall back to the previous behaviour.
-    if answer_status == "BLOCK" and not leaked and not drifted and payload.get("faithfulness_blocked", not money):
+    if (answer_status == "BLOCK" and not leaked and not drifted and not echoed
+            and payload.get("faithfulness_blocked", not money)):
         checked = payload.get("checked") or 0
         unsupported = payload.get("unsupported_count", len(payload.get("unsupported") or []))
         reasons.append("unsupported_claims")

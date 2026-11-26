@@ -586,6 +586,11 @@ function wtGroup(agent) {
  */
 function blockStageTitle(reasons) {
   const r = new Set(Array.isArray(reasons) ? reasons : []);
+  if (r.has("instructions_echoed")) {
+    // DEF-CC-053 (SIGN-40): the copy is what happened; a money check that then failed on the copy is not the story.
+    return { title: "SALAAR's checks held back the answer",
+             detail: "It repeated SALAAR's own instructions instead of answering. Nothing was sent to you." };
+  }
   if (r.has("mathematical_contradiction")) {
     return { title: "SALAAR's money check held back the answer",
              detail: "Nothing was sent to you." };
@@ -2105,10 +2110,14 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
               // DEF-CC-030 (reopened): the recorded cause leads the card, once. Financial only when the cause is.
               const reasons = Array.isArray(data.reasons) ? data.reasons : [];
               const prior = answer._blockCard || {};
+              // DEF-CC-053 (SIGN-40): for a copy of SALAAR's instructions, the checks' findings describe the copy, not
+              // an answer, so they are not listed and the card is not called a money problem.
+              const echoed = reasons.includes("instructions_echoed");
               renderBlockCard(answer, {
-                financial: reasons.length ? reasons.includes("mathematical_contradiction") : Boolean(prior.financial),
+                financial: echoed ? false
+                  : reasons.length ? reasons.includes("mathematical_contradiction") : Boolean(prior.financial),
                 cause: data.message,
-                violations: prior.violations || data.violations || [],
+                violations: echoed ? [] : (prior.violations || data.violations || []),
               });
               answer.dataset.verificationStatus = "failed";
             } else {
