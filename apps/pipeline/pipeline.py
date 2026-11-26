@@ -99,6 +99,25 @@ def _wire_verdict(payload: dict) -> dict:
     return wire
 
 
+def judge_applicability(evidence, business_context):
+    """DEF-CC-055 (SIGN-42): the evidence applicability engine judges the knowledge library only.
+
+    The founder's own attachments for this message (evidence with an `attachment_id`) are never judged: the engine's
+    keyword rules (a city with "rent", "FSSAI", "kitchen") against a business guessed from the question dropped the
+    very pages a founder asked about, and the answer then said the document did not mention them. Attachments pass
+    through whole, after the library evidence, in their original order. Returns (assessment or None, evidence to use);
+    the assessment, its directive line and its rejected list cover library evidence only.
+    """
+    from apps.knowledge.applicability import evaluate_evidence_applicability
+
+    attached = [ev for ev in evidence if getattr(ev, "attachment_id", "")]
+    library = [ev for ev in evidence if not getattr(ev, "attachment_id", "")]
+    if not library:
+        return None, list(evidence)
+    assessment = evaluate_evidence_applicability(library, business_context)
+    return assessment, assessment.applicable_evidence + assessment.partially_applicable_evidence + attached
+
+
 def _block_causes(answer_status, payload, critic_eval) -> tuple[list[str], list[str]]:
     """DEF-CC-030 (SIGN-10): why the release gate blocked, as (reason codes, one plain sentence per cause).
 
@@ -591,10 +610,8 @@ class ChatPipeline:
         # Phase 06.3.7: Evidence Applicability Engine (Layer 04.5)
         applicability_assessment = None
         if getattr(intent, "business_context", None) and evidence:
-            from apps.knowledge.applicability import evaluate_evidence_applicability, ApplicabilityStatus
-            applicability_assessment = evaluate_evidence_applicability(evidence, intent.business_context)
-            evidence = applicability_assessment.applicable_evidence + applicability_assessment.partially_applicable_evidence
-            if applicability_assessment.rejected_evidence:
+            applicability_assessment, evidence = judge_applicability(evidence, intent.business_context)
+            if applicability_assessment and applicability_assessment.rejected_evidence:
                 yield ("verification", {
                     "stage": "evidence_applicability",
                     "rejected_count": len(applicability_assessment.rejected_evidence),
