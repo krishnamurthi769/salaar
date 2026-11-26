@@ -59,10 +59,27 @@ function undrawnVisual(kind, body) {
 }
 
 /**
+ * DEF-CC-049 (SIGN-39): a tag the model sometimes invents for the specialists' work ("[Specialist finding]"), named
+ * after the prompt section it was handed. Deliberately narrow: a bracketed "specialist"/"agent" followed by finding(s),
+ * note(s), work, analysis or input. Against the owner's 303 saved answers it matched exactly the 2 real tags. Source
+ * numbers ("[1]"), the tier tags ("[VERIFIED]", "[ASSUMPTION]", ...) and every other bracketed text stay as written.
+ */
+const INTERNAL_LABEL = /[ \t]*\[(?:specialists?|agents?)['’]?s?[ \t]+(?:findings?|notes?|work|analysis|input)\]/gi;
+
+/**
+ * DEF-CC-049: the answer without the model's internal tags. The page only: the saved answer and the checks' input are
+ * unchanged. Copy, Listen and Download PDF read the drawn answer, so drawing it through here covers them too.
+ */
+export function withoutInternalLabels(text) {
+  return String(text ?? "").replace(INTERNAL_LABEL, "");
+}
+
+/**
  * Render Markdown to HTML. The input is escaped before anything else touches it.
  */
 export function renderMarkdown(text) {
   if (!text) return "";
+  text = withoutInternalLabels(text);   // DEF-CC-049
 
   // Fenced code is pulled out first, so nothing inside it is transformed.
   // Fenced blocks are pulled out first. A block tagged chart/table/cards/steps is
