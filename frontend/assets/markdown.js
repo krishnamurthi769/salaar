@@ -36,6 +36,28 @@ const NUMBERED = /^\s*\d+[.)]\s+(.*)$/;
 const QUOTE = /^\s*(?:&gt;|>)\s?(.*)$/;
 const PLACEHOLDER = /^\u0000BLOCK(\d+)\u0000$/;
 
+// DEF-CC-044 (SIGN-38). The prompt's format list shows each kind on one line ("```table  rows of related values  —
+// {...}"), and the model copies it: the tag, a description, then the data, all on the tag line. Such a block is read by
+// its tag, and its data starts at the first "{". The description is dropped; the block's own title is shown.
+const DESCRIBED_FENCE =
+  /(`{3,4})[ \t]*(chart|table|cards|steps|timeline|workflow|diagram|warning|actions?|metrics?|json)\b([^\n{`]*)(\{[\s\S]*?)\r?\n?[ \t]*`{3,4}/gi;
+// Data SALAAR asked the model to write for a visual - not code a founder asked for.
+const LOOKS_LIKE_VISUAL = /^\s*\{\s*"title"\s*:[\s\S]*"(?:columns|rows|items|series|steps|nodes)"\s*:/;
+const VISUAL_NOUN = { chart: "chart", steps: "plan", timeline: "plan", workflow: "plan", diagram: "plan",
+  cards: "set of figures", metric: "set of figures", metrics: "set of figures" };
+
+/**
+ * DEF-CC-044 (SIGN-38): data the model wrote for a visual that cannot be drawn (broken JSON). It is never shown as raw
+ * text in the answer, and never repaired - a repair could put a figure beside the wrong item. A quiet note instead,
+ * with the original kept, closed, behind "Show the data".
+ */
+function undrawnVisual(kind, body) {
+  const noun = VISUAL_NOUN[String(kind || "").toLowerCase()] ?? "table";
+  return `<figure class="viz viz-undrawn"><p class="viz-undrawn-note">SALAAR wrote a ${noun} here that could not be drawn.</p>`
+    + `<details class="viz-undrawn-data"><summary>Show the data</summary>`
+    + `<pre class="md-code"><code>${escapeHtml(String(body).trim())}</code></pre></details></figure>`;
+}
+
 /**
  * Render Markdown to HTML. The input is escaped before anything else touches it.
  */
@@ -47,17 +69,26 @@ export function renderMarkdown(text) {
   // rendered as a visual; anything else stays a code listing. The body is NOT escaped
   // here — the visual renderers escape every value themselves, and JSON needs its quotes.
   const fences = [];
-  let source = text.replace(
+  let source = text.replace(DESCRIBED_FENCE, (_match, _ticks, tag, _description, body) => {
+    const kind = tag.toLowerCase();
+    fences.push(renderVisualBlock(kind, body.trim()) || undrawnVisual(kind, body));
+    return `\n\u0000BLOCK${fences.length - 1}\u0000\n`;   // always on a line of its own (see below)
+  });
+  source = source.replace(
     /(`{1,4})[ \t]*([a-zA-Z0-9_-]*)[ \t]*\r?\n([\s\S]*?)\r?\n?[ \t]*`{1,4}/g,
     (_match, _ticks, tag, body) => {
       const kind = (tag || "").toLowerCase().trim();
       const visual = renderVisualBlock(kind, body.trim());
       if (visual) {
         fences.push(visual);
+      } else if (LOOKS_LIKE_VISUAL.test(body)) {
+        fences.push(undrawnVisual(kind, body));
       } else {
         fences.push(`<pre class="md-code"><code>${escapeHtml(body.replace(/\r?\n$/, ""))}</code></pre>`);
       }
-      return `\u0000BLOCK${fences.length - 1}\u0000`;
+      // DEF-CC-044: a block is put on a line of its own. A placeholder that shared a line with text was never swapped
+      // back, and the founder saw its marker as text.
+      return `\n\u0000BLOCK${fences.length - 1}\u0000\n`;
     });
 
   // Also safely intercept un-fenced or leaked JSON visual structures (even if preceded by orphaned fence markers/tags)
