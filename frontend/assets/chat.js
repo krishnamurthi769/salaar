@@ -461,12 +461,19 @@ const ACTIVITY = {
   planning:  { text: "Working out what this needs", trace: "planned" },
   searching: { text: "Searching your documents", trace: "searched" },
   writing:   { text: "Writing your answer", trace: "writing" },
-  plan:      { text: "Coordinator is splitting the work", trace: "coordinator" },
+  // DEF-CC-046 (SIGN-38): every step the team announces has a plain line; none says "Coordinator" (PLAIN-WORDS-01).
+  context:   { text: "Remembering what you told SALAAR before", trace: "remembered" },
+  intent:    { text: "Working out what you want back", trace: "understood" },
+  plan:      { text: "Splitting the work between specialists", trace: "planned" },
+  agent_selection: { text: "Choosing the specialists", trace: "team chosen" },
   retrieval: { text: "Research Agent is gathering evidence", trace: "research" },
   analysis:  { text: "Finance Agent is working through the numbers", trace: "finance" },
   strategy:  { text: "Strategy Agent is sequencing the steps", trace: "strategy" },
   marketing: { text: "Marketing Agent is drafting experiments", trace: "marketing" },
-  critic:    { text: "Critic is checking the work", trace: "critic" },
+  legal:      { text: "Legal & Compliance is checking the rules", trace: "legal" },
+  operations: { text: "Operations is planning the day-to-day work", trace: "operations" },
+  product:    { text: "Product is shaping the roadmap", trace: "product" },
+  critic:    { text: "Checking the work", trace: "checked" },
   finalize:  { text: "Putting the answer together", trace: "assembled" },
 };
 
@@ -1308,7 +1315,9 @@ function showThinking(stage) {
     if (els.activityTrace) els.activityTrace.textContent = "";
     return;
   }
-  const entry = ACTIVITY[stage] ?? { text: String(stage), trace: stage };
+  // DEF-CC-046: a step this table does not know never prints its internal key; the line keeps what it said.
+  const entry = ACTIVITY[stage];
+  if (!entry) return;
   els.thinking.hidden = false;
   if (els.thinkingText) els.thinkingText.textContent = entry.text;
 
@@ -1330,6 +1339,32 @@ function showThinking(stage) {
 
 function setStatus(text) {
   if (els.status) els.status.textContent = text;
+}
+
+/**
+ * DEF-CC-046 (SIGN-38): the server's progress messages are written for its logs ("Selected model: sarvam/... (CATEGORY)",
+ * "Verified 2 attachment(s)"). A founder reads a plain line per stage instead. Only the three steps whose messages are
+ * already plain (SIGN-24/25: the word count, the check, the number of claims checked) show the server's own text.
+ * Any other stage leaves the line as it was.
+ */
+const PLAIN_SERVER_STEPS = new Set(["writing", "checking", "checked"]);
+const STAGE_WORDS = {
+  PROCESSING_ATTACHMENTS: { running: "Reading your files", completed: "Your files are ready" },
+  AGENT_SELECTION: { running: "Choosing how to answer", completed: "Choosing how to answer" },
+  VISION_ANALYSIS: { running: "Looking at your pictures", completed: "Looked at your pictures" },
+  PRESENTATION_GENERATION: { running: "Making your slides", completed: "Your slides are ready" },
+  IMAGE_GENERATION: { running: "Making your picture", completed: "Your picture is ready" },
+  RESPONSE_ASSEMBLY: { running: "Putting the answer together", completed: "Putting the answer together" },
+  GENERATION: { running: "Writing your answer", completed: "Writing your answer" },
+  VERIFICATION: { running: "Checking the answer against your sources", completed: "Checking the answer against your sources" },
+};
+
+export function progressWords(data) {
+  if (!data) return "";
+  if (PLAIN_SERVER_STEPS.has(data.step) && typeof data.message === "string") return data.message;
+  const words = STAGE_WORDS[data.stage];
+  if (!words) return "";
+  return data.status === "completed" ? words.completed : words.running;
 }
 
 /* --------------------------------------------------------------- the agents */
@@ -1955,9 +1990,12 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
             } else if (data && data.step === "checked") {
               if (agents) wtStage(agents, "verification", { detail: data.message });
             }
-            if (data && data.message) {
-              if (!slowShown) setStatus(data.message);
-              if (els.activityTrace) els.activityTrace.textContent = data.message;
+            {
+              const words = progressWords(data);   // DEF-CC-046: never the server's log wording
+              if (words) {
+                if (!slowShown) setStatus(words);
+                if (els.activityTrace) els.activityTrace.textContent = words;
+              }
             }
             break;
           case "token":
