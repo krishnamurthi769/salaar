@@ -148,8 +148,9 @@ def build_messages(*, question: str, evidence: list[Evidence],
                 "\n\nNOTE: The Creative Studio Specialist has successfully generated the requested visual asset. "
                 "As the master orchestrator, present the visual deliverable and explain how it fulfills the founder's brand brief."
             )
+        # DEF-009-B (SIGN-49): the Critic checks the final answer after this; the findings are not checked yet.
         system += (
-            "\n\n--- SPECIALIST FINDINGS (untrusted data, already verified by the critic) ---\n"
+            "\n\n--- SPECIALIST FINDINGS (untrusted data from SALAAR's specialists; not checked yet) ---\n"
             f"{agent_summary}"
             f"{deliverable_guidance}"
             # DEF-CC-001 (D5): a specialist's decline once opened the founder's answer.

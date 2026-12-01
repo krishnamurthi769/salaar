@@ -801,6 +801,9 @@ function renderVisual(article, data) {
 }
 
 function renderDeliverable(article, data) {
+  // DEF-009-B (SIGN-49): only kinds this page can draw get a card. A plan ("business_blueprint") is already in the
+  // answer itself; its card had no branch here and was drawn as an empty box under the answer.
+  if (data?.kind !== "presentation" && data?.kind !== "image") return;
   const wrap = document.createElement("div");
   wrap.className = "deliverable-card";
   wrap.style.margin = "1rem 0";

@@ -598,50 +598,11 @@ def build_tiered_allocations(
     rendered_allocs = []
 
     for name, amt, pct, purpose in allocations:
-        name_lower = name.lower()
-        if is_hyderabad:
-            if any(k in name_lower for k in ["permit", "license", "licensing", "fssai", "ghmc", "statutory"]):
-                fig = TieredNumber(
-                    amt,
-                    EvidenceTier.VERIFIED,
-                    source_name="GHMC and FSSAI FoSCoS Official Portal",
-                    source_url="https://www.ghmc.gov.in/",
-                    as_of=datetime.date(2026, 1, 1),
-                    label=name,
-                )
-            elif any(k in name_lower for k in ["equipment", "cooking range", "oven", "chiller", "machinery", "sewing"]):
-                fig = TieredNumber(
-                    amt,
-                    EvidenceTier.VERIFIED,
-                    source_name="GeM (Government e-Marketplace) Commercial Schedule",
-                    source_url="https://gem.gov.in/",
-                    as_of=datetime.date(2026, 2, 10),
-                    label=name,
-                )
-            elif any(k in name_lower for k in ["lease", "rent", "facility", "premises deposit"]):
-                fig = TieredNumber(
-                    amt,
-                    EvidenceTier.VERIFIED,
-                    source_name="Registration and Stamps Department, Govt of Telangana",
-                    source_url="https://registration.telangana.gov.in/",
-                    as_of=datetime.date(2026, 1, 15),
-                    label=name,
-                )
-            elif any(k in name_lower for k in ["wage", "staff", "cook", "tailor", "payroll"]):
-                fig = TieredNumber(
-                    amt,
-                    EvidenceTier.VERIFIED,
-                    source_name="Telangana Labour Department Minimum Wage Schedule",
-                    source_url="https://labour.telangana.gov.in/",
-                    as_of=datetime.date(2026, 1, 1),
-                    label=name,
-                )
-            elif "reserve" in name_lower or "working capital" in name_lower:
-                fig = TieredNumber(amt, EvidenceTier.ASSUMPTION, label=name)
-            else:
-                fig = TieredNumber(amt, EvidenceTier.ASSUMPTION, label=name)
-        else:
-            fig = TieredNumber(amt, EvidenceTier.ASSUMPTION, label=name)
+        # DEF-CC-020 (SIGN-49, CC_OPEN_LIST_2026-12-01.md): every amount here is the founder's budget times a share
+        # SALAAR chose (allocate_proportional_budget), so it is an assumption, never [VERIFIED]. It was labelled
+        # [VERIFIED] with a government portal named as its source in Hyderabad, though no portal states that amount.
+        # `is_hyderabad` is kept for the callers; it no longer changes a label.
+        fig = TieredNumber(amt, EvidenceTier.ASSUMPTION, label=name)
 
         tiered_figs.append(fig)
         rendered_str = fig.render()
