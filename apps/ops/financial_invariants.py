@@ -412,6 +412,22 @@ def extract_budget_section(text: str) -> str:
 _FENCE_LABEL = re.compile(r"([^\n{`]*)(\{[\s\S]*)$")
 
 
+#: DEF-CC-059 T2 (SIGN-47, narrowed under SIGN-49; rule 12, lifts only): a broken ```table block still counts as a
+#: malformed budget table when it names a budget (the header words the reader already uses for pipe tables below) OR
+#: carries a rupee figure. Only a broken table with neither - a competitor list, a timeline, a GST scheme comparison in
+#: percentages - stops holding a plan back. Narrowed because the answer check does not read figures inside a broken
+#: table, and the page offers its data under "Show the data": a broken money table must not slip through unchecked.
+#: Only removes "malformed" flags: a broken block never adds a line item.
+_BUDGET_WORDS = ("budget", "allocation", "capital outlay", "capital expenditure", "setup cost", "capital commitment",
+                 "initial capital", "startup capital")
+_RUPEES = re.compile(r"(?i)₹|\brs\.?\s*\d|\binr\b|\d\s*(?:lakhs?|lacs?|crores?)\b")
+
+
+def _names_budget(block_text: str) -> bool:
+    lowered = (block_text or "").lower()
+    return any(word in lowered for word in _BUDGET_WORDS) or bool(_RUPEES.search(block_text or ""))
+
+
 def parse_budget_allocations(text: str, return_metadata: bool = False, read_labelled: bool = False) -> tuple[Any, ...]:
     """Extract line items (name, amount, percentage), stated total, and structural anomaly metadata.
     
@@ -477,7 +493,8 @@ def parse_budget_allocations(text: str, return_metadata: bool = False, read_labe
             if items:
                 return (items, stated_total, metadata) if return_metadata else (items, stated_total)
         except Exception:
-            metadata["malformed_json"] = True
+            if _names_budget(block_text):          # DEF-CC-059 T2
+                metadata["malformed_json"] = True
 
     lines = scoped_text.strip().split("\n")
 

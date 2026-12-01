@@ -7,8 +7,9 @@ these (DEF-CC-044); the checker rejected them, and in a plan that held the whole
 
 Now such a block is never "malformed". Its rows are read only in a plan answer (the one place "malformed" was an
 ERROR); elsewhere it is skipped, so the lines checked are exactly those checked before. Really broken JSON stays
-malformed. "Before" in the property test is the same code with the label pattern switched off, which is the code as it
-was: the only new lines run under `if labelled`. No model, no network.
+malformed. "Before" in the property test is the same code with the label pattern switched off and (since T2) every
+broken block counting, which is the code as it was: T1's new lines run under `if labelled`, T2's under `_names_budget`.
+No model, no network.
 """
 import json
 import random
@@ -41,9 +42,10 @@ def _malformed(text, plan=False):
 
 @pytest.fixture
 def before(monkeypatch):
-    """The checker as it was: the label pattern never matches."""
+    """The checker as it was: the label pattern never matches, and (since T2) every broken block counts."""
     def switch():
         monkeypatch.setattr(fi, "_FENCE_LABEL", re.compile(r"(?!)"))
+        monkeypatch.setattr(fi, "_names_budget", lambda text: True)
     return switch
 
 
@@ -75,7 +77,6 @@ def test_outside_a_plan_its_rows_are_not_read_as_before():
 @pytest.mark.parametrize("text", [
     _block("Setup budget split", broken=True),                   # a label, then broken JSON
     _block(broken=True),                                         # broken JSON
-    '```table rows of related values — {"title","columns":[...],"rows":[[...]]}\n```',   # the prompt's sample copied
     "```table Setup budget\nsplit " + json.dumps(TABLE) + "\n```",   # a label over two lines: the page can't draw it
 ])
 def test_what_the_page_cannot_draw_stays_malformed(text):
@@ -113,7 +114,7 @@ def _random_answer(rng):
 def test_the_change_only_lifts(before, monkeypatch):
     rng = random.Random(59)
     ctx = extract_business_context("Food delivery startup in Hyderabad with a 5 lakh budget, give me a 90 day plan")
-    label = fi._FENCE_LABEL
+    label, names_budget = fi._FENCE_LABEL, fi._names_budget
     lifted = 0
     for _ in range(300):
         text = _random_answer(rng)
@@ -121,6 +122,7 @@ def test_the_change_only_lifts(before, monkeypatch):
             kw = dict(context=ctx, deliverables=["cost_model"], task_type="budget", total_budget=500000.0,
                       authoritative_plan=plan, goal="5 lakh budget plan")
             monkeypatch.setattr(fi, "_FENCE_LABEL", label)
+            monkeypatch.setattr(fi, "_names_budget", names_budget)
             after = CriticAgent.evaluate(text, **kw)
             before()
             was = CriticAgent.evaluate(text, **kw)
