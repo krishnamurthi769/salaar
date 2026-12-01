@@ -241,10 +241,10 @@ def test_the_instruction_says_what_failed_in_plain_words():
 
 
 def test_the_gate_is_unchanged():
-    """This item must not touch the gate: its two files are pinned (as of DEF-CC-025b, after the gate's own rule-12 changes)."""
+    """This item must not touch the gate: its two files are pinned (as of DEF-CC-026, after the gate's own rule-12 changes)."""
     root = Path(__file__).resolve().parents[3] / "apps" / "guardrails"
     digest = {n: hashlib.sha256((root / n).read_bytes().replace(b"\r\n", b"\n")).hexdigest() for n in ("output.py", "critic.py")}
-    assert digest == {"output.py": "171d1812e526b1ea24a5aec236b42260bdaf17bf0895a53a40b49692e82a8b6b",
+    assert digest == {"output.py": "1d36e8da7f48b8310ca292879aad1173bc7c7ecab7c26b8e692695d77f0260b6",
                       "critic.py": "e32650d7c4941f77b5de774186982febdff0b7c40420229f0720eff1b82e2c9c"}, digest
 
 

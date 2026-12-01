@@ -215,6 +215,12 @@ NORMALISED_FIGURE_MATCH = True
 #: DEF-CC-025b (SIGN-49; rule 12 - tighten only): the contradiction check also reads amounts written another way (lakh,
 #: crore), through DEF-CC-029's normalised comparison. A module flag so the direction test can compare with it off.
 CONTRADICTION_READS_NORMALISED = True
+#: DEF-CC-026 (SIGN-49; rule 12 - lifts only): a sentence that combines facts from two passages is supported when every
+#: clause is (see verify). A module flag so the direction test can compare with the rule off.
+CLAUSE_SUPPORT = True
+CLAUSE_MIN_OVERLAP = 0.5
+_CLAUSE_BREAK = re.compile(r"(,(?!\d)|;|\s(?:and|but|while|whereas)\s)", re.IGNORECASE)   # captured: split keeps them
+_MAX_CLAUSES = 6
 _SOURCE_SENTENCE = re.compile(r"(?<=[.!?])\s+|\n\s*\n")
 _AMOUNT_WORDS = frozenset({"rs", "inr", "rupee", "rupees", "lakh", "lakhs", "lac", "lacs", "crore", "crores", "cr"})
 _NEAR_BEFORE, _NEAR_AFTER = 4, 2          # the claim's words that say what a figure is: 4 before it, 2 after
@@ -256,8 +262,12 @@ def _money_contexts(source: str) -> list[tuple[float, set[str]]]:
     return found
 
 
-def _contradicted_figures(sentence: str, contexts: list[tuple[float, set[str]]], allowed) -> list[float]:
-    """The sentence's money figures that the sources state for something else (see CONTRADICTION_RULE_ENABLED)."""
+def _contradicted_figures(sentence: str, contexts: list[tuple[float, set[str]]], allowed,
+                          ties: bool = False) -> list[float]:
+    """The sentence's money figures that the sources state for something else (see CONTRADICTION_RULE_ENABLED).
+
+    `ties=True` (DEF-CC-026's lift only) also returns a figure whose own context merely TIES with another amount's:
+    a lift must not rest on an amount the sources could be giving for something else."""
     from apps.guardrails.figures import MONEY, Figure
     whole = set(_topic_list(sentence))
     spans = _money_spans(sentence)
@@ -295,7 +305,8 @@ def _contradicted_figures(sentence: str, contexts: list[tuple[float, set[str]]],
         if not terms or not own:
             continue                               # not in any source: the number test already decides
         other = max((len(terms & words) for amount, words in contexts if amount != value), default=0)
-        if other > max(own) and (other >= 2 or other == len(terms)):
+        beaten = other >= max(own) if ties else other > max(own)
+        if beaten and (other >= 2 or other == len(terms)):
             bad.append(value)
     return bad
 _ARITHMETIC = re.compile(r"(?i)[+×*=]|\bx\b|\bplus\b|\bminus\b|\btimes\b|\bless\b|(?<=\s)[-−](?=\s)")
@@ -494,6 +505,42 @@ def verify(
             _supports_pre(body_terms, body_numbers, terms, numbers, min_overlap)
             for terms, numbers in every_source
         )
+        if not supported and CLAUSE_SUPPORT and every_source:
+            # Before the founder-figure allowances (W1/W2), so a sentence the sources support is supported either way.
+            # DEF-CC-026 (SIGN-49; rule 12 - lifts only): "The rent is Rs 48,000 and the lock-in is eight months" was
+            # unsupported when the two facts sit in two passages, since no single source held both. It is supported
+            # when it divides into 2 or more consecutive parts (at commas, semicolons, "and", "but", "while",
+            # "whereas"; neighbouring pieces may be re-joined, so "the FSSAI and GHMC licences" stays one part) and
+            # EVERY part is held by one source: all its numbers there, at least 2 of its words there, and half its
+            # words. A sentence with a figure the documents give for another item is never lifted. Only ever turns
+            # an unsupported sentence into a supported one.
+            pieces = _CLAUSE_BREAK.split(body)               # [part, separator, part, separator, part, ...]
+            count = (len(pieces) + 1) // 2
+            if 2 <= count <= _MAX_CLAUSES:
+                def _part(i: int, j: int) -> str:            # parts i..j-1 with their separators
+                    return "".join(pieces[2 * i:2 * j - 1])
+
+                def _held(text: str) -> bool:
+                    p_terms, p_numbers = _content_terms(text), _numbers(text)
+                    return any(not (p_numbers - numbers) and len(p_terms & terms) >= 2
+                               and _overlap_pre(p_terms, terms) >= CLAUSE_MIN_OVERLAP
+                               for terms, numbers in every_source)
+                # reach[j]: the least number of held groups covering parts 0..j-1 (None: not coverable).
+                reach: list[int | None] = [0] + [None] * count
+                for j in range(1, count + 1):
+                    for i in range(j):
+                        if reach[i] is not None and (i, j) != (0, count) and _held(_part(i, j)):
+                            if reach[j] is None or reach[i] + 1 < reach[j]:
+                                reach[j] = reach[i] + 1
+                if reach[count] is not None and reach[count] >= 2:
+                    blocked_by_contradiction = False
+                    if CONTRADICTION_RULE_ENABLED and _money_spans(body):
+                        if money_contexts is None:
+                            money_contexts = [c for text in sources + support_sources for c in _money_contexts(text)]
+                        blocked_by_contradiction = bool(_contradicted_figures(body, money_contexts, allowed, ties=True))
+                    if not blocked_by_contradiction:
+                        supported = True
+
         if not supported and allowed:
             # DEF-CC-023 (SIGN-10, SIGN-11): the allowance only RESCUES a sentence that would fail. A supported
             # sentence is never touched, so this can lift a verdict and can never tighten one (governance rule 12).
