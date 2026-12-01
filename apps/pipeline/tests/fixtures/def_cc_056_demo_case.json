@@ -1,0 +1,21 @@
+{
+ "note": "DEF-CC-056: a real verified answer from the demo (SIGN-41, take 3) about the fictional sample lease, and the three passages in the order of its [n] numbers.",
+ "answer": "The lease locks you in for 8 months, requires a ₹2.88 lakh deposit, and mandates three licences before opening.\n\n**Lock-in period**\n- Both you and the landlord are locked in for the first 8 months; if you leave early, you pay rent for the remainder of that period [1].\n- After the lock-in, either side can end the lease with 3 months' written notice [1].\n- The lease term is 11 months from 1 December 2026, renewable by mutual agreement [1].\n\n**Deposit and rent**\n- Security deposit is 6 months' rent: ₹2,88,000, refundable within 30 days of vacating minus dues or damage [1].\n- Monthly rent is ₹48,000, due by the 5th; late fee is ₹500 per day after that [1].\n- First 30 days are rent-free for fit-out, but maintenance of ₹6,000/month is payable from day one [1].\n\n**Licences before opening**\n- You must obtain FSSAI licence, GHMC trade licence, and fire safety NOC before starting operations [2].\n\n```table    licence and cost summary — {\"title\":\"Key lease figures\",\"columns\":[\"Item\",\"Value\",\"Note\"],\"rows\":[[\"Security deposit\",\"₹2,88,000\",\"6 months rent, refundable minus dues\",\"\"],\"Monthly rent\",\"₹48,000\",\"Due by 5th of month\",\"\"],[\"Maintenance\",\"₹6,000\",\"Common area, payable from day 1\",\"\"],[\"Licences required\",\"FSSAI, GHMC trade, Fire safety NOC\",\"Must be in place before opening\",\"\"]]}\n```\n\n**Do this next:** Apply for your FSSAI licence and GHMC trade licence immediately, since the lease forbids starting operations until these are in place [2].",
+ "passages": [
+  {
+   "title": "Sample_Cloud_Kitchen_Lease.pdf · page 1",
+   "page": 1,
+   "text": "SAMPLE - fictional document for a product demo. Not a real agreement.\nSAMPLE LEASE AGREEMENT - CLOUD KITCHEN PREMISES\nThis Lease Agreement is made on 1 December 2026 between Sample Properties LLP (the Landlord)\nand Sample Kitchens (the Tenant).\n1. Premises. Ground floor unit of about 600 sq ft at a sample address in Kondapur, Hyderabad, to be\nused only as a delivery-only cloud kitchen.\n2. Term. Eleven (11) months from 1 December 2026, renewable by mutual written agreement.\n3. Monthly rent. Rs 48,000 per month, payable on or before the 5th of each month.\n4. Security deposit. Six (6) months' rent, Rs 2,88,000, refundable without interest within 30 days of\nhanding back the premises, less any dues or damage.\n5. Maintenance. Rs 6,000 per month towards common area maintenance, payable with the rent."
+  },
+  {
+   "title": "Sample_Cloud_Kitchen_Lease.pdf · page 3",
+   "page": 3,
+   "text": "SAMPLE - fictional document for a product demo. Not a real agreement.\nSAMPLE LEASE AGREEMENT - PAGE 3\n12. Licences. The Tenant is responsible for the FSSAI licence, the GHMC trade licence and the fire\nsafety NOC, and must not start operations until these are in place.\n13. Alterations. Kitchen exhaust, gas lines and structural changes need the Landlord's prior written\napproval. The Tenant restores the premises to their original condition when the lease ends.\n14. Repairs. Minor repairs are the Tenant's cost. Structural repairs are the Landlord's cost.\n15. Late payment. Rent paid after the 5th carries a late fee of Rs 500 per day.\n16. Disputes. Disputes go to arbitration in Hyderabad.\nSigned for Sample Properties LLP: ________   Signed for Sample Kitchens: ________"
+  },
+  {
+   "title": "Sample_Cloud_Kitchen_Lease.pdf · page 2",
+   "page": 2,
+   "text": "SAMPLE - fictional document for a product demo. Not a real agreement.\nSAMPLE LEASE AGREEMENT - PAGE 2\n6. Rent-free fit-out period. The first 30 days are rent-free for fit-out. Maintenance is payable from the\nfirst day.\n7. Lock-in. Both parties are locked in for the first eight (8) months. If the Tenant leaves during the\nlock-in, the Tenant pays the rent for the rest of the lock-in period.\n8. Escalation. On renewal the rent increases by 7 percent.\n9. Notice. After the lock-in, either party may end the lease with three (3) months' written notice.\n10. Utilities. Electricity, water, gas and internet are paid by the Tenant on actual meter readings.\n11. Subletting. The Tenant may not sublet or share the premises without the Landlord's written\nconsent."
+  }
+ ]
+}

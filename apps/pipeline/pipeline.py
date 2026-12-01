@@ -1025,6 +1025,15 @@ class ChatPipeline:
                 "measured_tokens": usage_record.total_tokens, "limit_tokens": request_limit})
 
 
+        # DEF-CC-056 (SIGN-44): [n] numbers point at a passage that supports the sentence. Before the check, so the
+        # text checked, released, hashed and saved is one text. The check strips the numbers before every support
+        # test, so no verdict moves (pinned in test_def_cc_056_citations.py).
+        from apps.pipeline.citations import correct_citations
+        text_out, citation_fixes = correct_citations(text_out, evidence)
+        if citation_fixes:
+            logger.info("citations corrected", extra={"event": "citations_corrected", "count": len(citation_fixes),
+                                                      "execution_id": exec_id})
+
         # Layer 07 — verify the answer against the evidence it was given.
         verdict_payload = None
         answer_gate_status = None   # DEF-CC-030: the answer check's own status, before the Critic can override it
