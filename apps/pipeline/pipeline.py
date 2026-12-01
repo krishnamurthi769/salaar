@@ -247,6 +247,12 @@ class ChatPipeline:
         """
         try:
             yield from self._run_turn(text, **kwargs)
+        except GeneratorExit:
+            # DEF-CC-067 (SIGN-49): Stop before the answer was being written (while the specialists worked) saved
+            # nothing, so after a reload the question stood alone. The writing-phase Stop already saves this note;
+            # here it is saved only when the turn's question still has no reply.
+            self._note_unanswered_stop(kwargs.get("conversation"))
+            raise
         finally:
             owner = kwargs.get("owner")
             if owner is not None and self.agents_enabled:
@@ -255,6 +261,18 @@ class ChatPipeline:
                 except Exception as exc:          # never let the clean-up hide what really happened
                     logger.warning("agent status not reset", extra={"event": "agent_reset_failed",
                                                                     "error": type(exc).__name__})
+
+    def _note_unanswered_stop(self, conversation) -> None:
+        """DEF-CC-067: the same "Stopped by you" note the writing-phase Stop saves, when the last message is still the
+        founder's question. Never raises: a failed note must not hide the Stop itself."""
+        if not (self.persist_enabled and conversation is not None):
+            return
+        try:
+            last = conversation.messages.filter(replaced_at__isnull=True).order_by("-seq").first()
+            if last is not None and last.role == "user":
+                self._persist_assistant(conversation, "[GENERATION INTERRUPTED - EXECUTION stopped]: Stopped by you.")
+        except Exception as exc:
+            logger.warning("stop note not saved", extra={"event": "stop_note_failed", "error": type(exc).__name__})
 
     def _run_turn(self, text: str, *, owner=None, conversation=None,
             correlation_id: str | None = None,
