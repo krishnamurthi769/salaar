@@ -73,10 +73,24 @@ def parse_pdf(data: bytes, *, filename: str, api_key: str, language: str = "en-I
     headers = {"api-subscription-key": api_key}
     own = client is None
     client = client or httpx.Client(timeout=60.0)
+
+    def _once_more(call, retry_on):
+        # DEF-CC-065 (SIGN-49): one brief network blip used to fail the whole scan (Phase C, 2026-12-01: ConnectError
+        # while the host was reachable seconds later). One more try, after a short pause; a second failure stands.
+        try:
+            return call()
+        except retry_on as exc:
+            logger.info("scan read retried", extra={"event": "ocr_parse_retry", "reason": type(exc).__name__})
+            time.sleep(min(poll_s, 2.0))
+            return call()
+
     try:
-        res = client.post(f"{BASE}/doc-ai/v1/job/parse", headers=headers,
-                          files={"file": (filename or "scan.pdf", body, "application/pdf")},
-                          data={"language": language, "output_format": "json"})
+        # Submitting retries only when the request never reached Sarvam (no job exists, so nothing can be charged
+        # twice); a read timeout after sending is not retried.
+        res = _once_more(lambda: client.post(f"{BASE}/doc-ai/v1/job/parse", headers=headers,
+                                             files={"file": (filename or "scan.pdf", body, "application/pdf")},
+                                             data={"language": language, "output_format": "json"}),
+                         (httpx.ConnectError, httpx.ConnectTimeout))
         if dump: dump("submit", res.status_code, res.text)
         if res.status_code >= 400:
             raise ParseError(f"submit {res.status_code}")
@@ -89,7 +103,8 @@ def parse_pdf(data: bytes, *, filename: str, api_key: str, language: str = "en-I
             if time.monotonic() - started > timeout_s:
                 raise ParseError("timed out")
             time.sleep(poll_s)
-            st = client.get(f"{BASE}/doc-ai/v1/job/{job_id}/status", headers=headers)
+            st = _once_more(lambda: client.get(f"{BASE}/doc-ai/v1/job/{job_id}/status", headers=headers),
+                            httpx.TransportError)          # reading a status twice changes nothing
             if dump: dump("status", st.status_code, st.text)
             if st.status_code >= 400:
                 raise ParseError(f"status {st.status_code}")
@@ -97,7 +112,8 @@ def parse_pdf(data: bytes, *, filename: str, api_key: str, language: str = "en-I
             state = str(info.get("status") or info.get("job_state") or info.get("state") or "").lower()
         if state not in {"completed", "partially_completed"}:
             raise ParseError(f"job {state}")
-        rs = client.get(f"{BASE}/doc-ai/v1/job/{job_id}/results", headers=headers)
+        rs = _once_more(lambda: client.get(f"{BASE}/doc-ai/v1/job/{job_id}/results", headers=headers),
+                        httpx.TransportError)
         if dump: dump("results", rs.status_code, rs.text)
         if rs.status_code >= 400:
             raise ParseError(f"results {rs.status_code}")
