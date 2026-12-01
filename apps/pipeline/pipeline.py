@@ -238,7 +238,25 @@ class ChatPipeline:
         return self._cost_guard
 
     # -- public ------------------------------------------------------------
-    def run(self, text: str, *, owner=None, conversation=None,
+    def run(self, text: str, **kwargs) -> Iterator[Event]:
+        """Run one turn (`_run_turn`).
+
+        DEF-CC-012 (SIGN-49): however the turn ends - an answer, a block, an error, a clarifying question, or the
+        founder's Stop (the stream closed mid-run) - the account's agents are left idle, so the wall never shows an
+        agent "working" on a turn that is over. The answer and block paths already reset them; this covers the rest.
+        """
+        try:
+            yield from self._run_turn(text, **kwargs)
+        finally:
+            owner = kwargs.get("owner")
+            if owner is not None and self.agents_enabled:
+                try:
+                    reset_status(owner)
+                except Exception as exc:          # never let the clean-up hide what really happened
+                    logger.warning("agent status not reset", extra={"event": "agent_reset_failed",
+                                                                    "error": type(exc).__name__})
+
+    def _run_turn(self, text: str, *, owner=None, conversation=None,
             correlation_id: str | None = None,
             only_agents: list[str] | None = None,
             depth: str | None = None,
@@ -1184,6 +1202,18 @@ class ChatPipeline:
             # tests recognise a blocked answer by it.
             reasons, explanation = _block_causes(answer_gate_status, verdict_payload, critic_eval)
             block_message = " ".join(explanation)
+            # DEF-CC-002 (SIGN-49): every block leaves an audit record - its causes and the Critic's rule names, as
+            # counts and codes only. Never any answer text (DEF-009-C).
+            logger.info("answer held back", extra={
+                "event": "answer_blocked", "execution_id": exec_id, "reasons": reasons,
+                "answer_check": answer_gate_status,
+                "critic_rules": sorted({str(getattr(f, "issue", "")) for f in (getattr(critic_eval, "findings", None) or [])
+                                        if getattr(f, "severity", "") == "ERROR"}),
+                "unsupported": len((verdict_payload or {}).get("unsupported") or []),
+                "unsourced_money": len((verdict_payload or {}).get("unsourced_money") or []),
+                "contradicted": int((verdict_payload or {}).get("contradicted_count") or 0),
+            })
+            metrics.record_event("answer_blocked", reason=reasons[0])
             yield ("warning", {
                 "code": "critic_blocked_deliverable",
                 "reason": reasons[0],

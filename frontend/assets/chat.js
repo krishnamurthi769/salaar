@@ -1303,7 +1303,7 @@ function renderError(article, error) {
   bubble(article).innerHTML = `
     <div class="failure" role="alert">
       <p>${escapeHtml(error.message ?? "Something went wrong.")}</p>
-      ${error.code === "conversation_changed" ? ""
+      ${error.code === "conversation_changed" || error.retryable === false ? ""   // DEF-CC-012: only when it can help
         : '<button class="btn ghost sm" type="button" data-role="retry">Try again</button>'}
     </div>`;
   article.querySelector('[data-role="retry"]')?.addEventListener("click", () => {
