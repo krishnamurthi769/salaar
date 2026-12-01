@@ -604,6 +604,11 @@ function blockStageTitle(reasons) {
   if (r.has("invariant_violation")) {
     return { title: "The Critic held back the answer", detail: "Nothing was sent to you." };
   }
+  if (r.has("contradicted_figure")) {
+    // DEF-CC-025 (SIGN-49): the documents give that amount for something else.
+    return { title: "SALAAR's checker found a figure that differs from your documents",
+             detail: "Nothing was sent to you." };
+  }
   if (r.has("unsourced_money")) {
     return { title: "SALAAR's checker held back a figure it could not find in your documents",
              detail: "Nothing was sent to you." };

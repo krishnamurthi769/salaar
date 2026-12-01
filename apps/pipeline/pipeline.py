@@ -146,6 +146,12 @@ def _block_causes(answer_status, payload, critic_eval) -> tuple[list[str], list[
     if drifted:
         reasons.append("out_of_scope")
         sentences.append("SALAAR blocked this answer because it drifted outside what SALAAR covers.")
+    contradicted = int(payload.get("contradicted_count") or 0)
+    if contradicted:
+        # DEF-CC-025 (SIGN-49): a money figure that the founder's documents give for something else.
+        reasons.append("contradicted_figure")
+        sentences.append(f"SALAAR blocked this answer because {contradicted} figure(s) in it differ from what your "
+                         "documents state for the same thing.")
     money = list(payload.get("unsourced_money") or [])
     if money:
         # DEF-CC-032 (SIGN-13): money that no source states and no shown working produces.

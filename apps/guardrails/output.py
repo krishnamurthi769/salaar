@@ -107,6 +107,7 @@ class OutputVerdict:
     unsourced_money: list[str] = field(default_factory=list)   # DEF-CC-032: sentences that block on money
     faithfulness_blocked: bool = False                         # the ratio rule blocked (not only money)
     instructions_echoed: bool = False                          # DEF-CC-053: the answer repeats SALAAR's instructions
+    contradicted: list[str] = field(default_factory=list)      # DEF-CC-025: money the sources give for something else
 
     def as_dict(self) -> dict:
         payload = {
@@ -127,6 +128,9 @@ class OutputVerdict:
         if self.instructions_echoed:
             # DEF-CC-053: only when set, so every other answer's payload (and the stream) is byte-for-byte as before.
             payload["instructions_echoed"] = True
+        if self.contradicted:
+            # DEF-CC-025: a count only (never the sentences), and only when set, so every other payload is unchanged.
+            payload["contradicted_count"] = len(self.contradicted)
         return payload
 
 
@@ -196,6 +200,98 @@ def _supports_pre(claim_terms: set[str], claim_numbers: set[int], source_terms: 
 #: so the direction test (governance rule 12) can compare the committed behaviour with the rule on.
 MONEY_RULE_ENABLED = True
 NO_SOURCE_FIGURES_NOTE = "Figures in this answer are not verified against any document."
+
+#: DEF-CC-025 (SIGN-49, CC_OPEN_LIST_2026-12-01.md; rule 12 - tighten only): a money figure the sources give for
+#: something else. "The monthly rent is Rs 96,000 [1]" was supported by a lease page holding the deposit's Rs 96,000
+#: and, elsewhere, the words "monthly rent": every number and enough words appeared somewhere in the source. Now a
+#: supported sentence is CONTRADICTED when, for one of its money figures, the source sentence around another amount
+#: matches the words next to that figure in the claim better than any source sentence stating the figure itself.
+#: Applied last in verify(): it only raises a status to BLOCK and adds a count; no other field moves. A module flag
+#: so the direction test can compare with the rule off.
+CONTRADICTION_RULE_ENABLED = True
+_SOURCE_SENTENCE = re.compile(r"(?<=[.!?])\s+|\n\s*\n")
+_AMOUNT_WORDS = frozenset({"rs", "inr", "rupee", "rupees", "lakh", "lakhs", "lac", "lacs", "crore", "crores", "cr"})
+_NEAR_BEFORE, _NEAR_AFTER = 4, 2          # the claim's words that say what a figure is: 4 before it, 2 after
+_HEADING_WORDS = 5                         # "Monthly rent." before "Rs 48,000 per month" is that amount's heading
+
+
+def _topic_list(text: str) -> list[str]:
+    """Content words in order, without digits or amount words ("Rs", "lakh")."""
+    return [w for w in _WORD.findall(text.lower())
+            if w not in _STOPWORDS and not w.isdigit() and w not in _AMOUNT_WORDS]
+
+
+def _money_spans(text: str) -> list[tuple[int, int, float]]:
+    """(start, end, value) of each money amount, read exactly as figures() reads it."""
+    from apps.guardrails.figures import _MONEY_PREFIXED, _MONEY_UNIT, _value
+    spans: list[tuple[int, int, float]] = []
+    for pattern in (_MONEY_PREFIXED, _MONEY_UNIT):
+        for match in pattern.finditer(text):
+            if any(start <= match.start() < end for start, end, _ in spans):
+                continue
+            unit = match.group(2) if match.lastindex and match.lastindex >= 2 else None
+            spans.append((match.start(), match.end(), _value(match.group(1), unit)))
+    return spans
+
+
+def _money_contexts(source: str) -> list[tuple[float, set[str]]]:
+    """Each money amount in a source with the words of its sentence (plus a short heading sentence before it)."""
+    parts = [p for p in _SOURCE_SENTENCE.split(source or "") if p.strip()]
+    found: list[tuple[float, set[str]]] = []
+    for index, part in enumerate(parts):
+        spans = _money_spans(part)
+        if not spans:
+            continue
+        words = set(_topic_list(part))
+        previous = parts[index - 1] if index else ""
+        if previous and not _DIGITS.search(previous) and len(previous.split()) <= _HEADING_WORDS:
+            words |= set(_topic_list(previous))
+        found.extend((value, words) for _start, _end, value in spans)
+    return found
+
+
+def _contradicted_figures(sentence: str, contexts: list[tuple[float, set[str]]], allowed) -> list[float]:
+    """The sentence's money figures that the sources state for something else (see CONTRADICTION_RULE_ENABLED)."""
+    from apps.guardrails.figures import MONEY, Figure
+    whole = set(_topic_list(sentence))
+    spans = _money_spans(sentence)
+    # Each content word of the claim describes the amount nearest to it (4 words before it, or 2 after), so in
+    # "the rent of Rs 48,000 is half of the deposit of Rs 96,000", "deposit" belongs to Rs 96,000.
+    near_words: dict[int, set[str]] = {i: set() for i in range(len(spans))}
+    for match in _WORD.finditer(sentence.lower()):
+        word = match.group(0)
+        if word in _STOPWORDS or word.isdigit() or word in _AMOUNT_WORDS:
+            continue
+        if any(start <= match.start() < end for start, end, _ in spans):
+            continue
+        best = None
+        for i, (start, end, _value) in enumerate(spans):
+            if match.end() <= start:
+                distance = len(_topic_list(sentence[match.start():start]))          # counting the word itself
+                if distance > _NEAR_BEFORE:
+                    continue
+            elif match.start() >= end:
+                distance = len(_topic_list(sentence[end:match.end()]))
+                if distance > _NEAR_AFTER:
+                    continue
+            else:
+                continue
+            if best is None or distance < best[0]:
+                best = (distance, i)
+        if best is not None:
+            near_words[best[1]].add(word)
+    bad: list[float] = []
+    for i, (start, end, value) in enumerate(spans):
+        if Figure(MONEY, value) in allowed:
+            continue                               # the founder's or the plan's own figure (Allowances A, C)
+        terms = near_words[i] or whole
+        own = [len(terms & words) for amount, words in contexts if amount == value]
+        if not terms or not own:
+            continue                               # not in any source: the number test already decides
+        other = max((len(terms & words) for amount, words in contexts if amount != value), default=0)
+        if other > max(own) and (other >= 2 or other == len(terms)):
+            bad.append(value)
+    return bad
 _ARITHMETIC = re.compile(r"(?i)[+×*=]|\bx\b|\bplus\b|\bminus\b|\btimes\b|\bless\b|(?<=\s)[-−](?=\s)")
 
 
@@ -536,6 +632,26 @@ def verify(
             if status == "PASS":
                 status = "PASS_WITH_DISCLOSURES"
 
+    # DEF-CC-025 (SIGN-49). After every rule above: it only ever raises a status to BLOCK and adds a note and a count;
+    # no other field moves (governance rule 12, tighten only). Only sentences the checks above called supported.
+    contradicted: list[str] = []
+    if CONTRADICTION_RULE_ENABLED and every_source:
+        contexts = None
+        for check in sentences:
+            if not check.supported:
+                continue
+            body = _CITATION.sub(" ", check.sentence)
+            if not _money_spans(body):
+                continue
+            if contexts is None:
+                contexts = [c for text in sources + support_sources for c in _money_contexts(text)]
+            if _contradicted_figures(body, contexts, allowed):
+                contradicted.append(check.sentence)
+        if contradicted:
+            notes.append(f"{len(contradicted)} sentence(s) state a money figure that the sources give for something "
+                         "else.")
+            status = "BLOCK"
+
     # DEF-CC-053 (SIGN-40). Last, after every other rule: it only ever raises a status to BLOCK, and changes no other
     # field, so no verdict loosens and no other rule's result moves (governance rule 12, tighten only).
     if echoed:
@@ -557,6 +673,7 @@ def verify(
         unsourced_money=unsourced_money,
         faithfulness_blocked=faithfulness_blocked,
         instructions_echoed=echoed,
+        contradicted=contradicted,
     )
     record = {
         "event": "output_verification", "passed": passed, "status": status,
@@ -565,6 +682,8 @@ def verify(
     }
     if echoed:
         record["instructions_echoed"] = True
+    if contradicted:
+        record["contradicted"] = len(contradicted)     # DEF-CC-025: a count; never the sentences
     if emit_counters:
         # D5 observability for the threshold review rule. Logged only: never part of the verdict.
         record.update(counters, topic_overlap=topic_overlap)
