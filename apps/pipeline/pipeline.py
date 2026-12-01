@@ -118,6 +118,11 @@ def judge_applicability(evidence, business_context):
     return assessment, assessment.applicable_evidence + assessment.partially_applicable_evidence + attached
 
 
+#: DEF-CC-060 (SIGN-47, CC_TABLE_CHECK_SPEC.md T3): the Critic's findings that mean "a table could not be read", not
+#: "figures contradict each other": nothing was compared.
+UNREADABLE_TABLE_RULES = frozenset({"MALFORMED_JSON_TABLE", "TRUNCATED_MARKDOWN_TABLE"})
+
+
 def _block_causes(answer_status, payload, critic_eval) -> tuple[list[str], list[str]]:
     """DEF-CC-030 (SIGN-10): why the release gate blocked, as (reason codes, one plain sentence per cause).
 
@@ -150,7 +155,12 @@ def _block_causes(answer_status, payload, critic_eval) -> tuple[list[str], list[
     if critic_eval is not None and not critic_eval.passed:
         findings = list(getattr(critic_eval, "findings", None) or [])
         financial = [f for f in findings if f.dimension == "financial" and f.severity == "ERROR"]
-        if financial:
+        if financial and all(getattr(f, "issue", "") in UNREADABLE_TABLE_RULES for f in financial):
+            # DEF-CC-060: only unreadable tables failed; nothing was compared, so no figures "contradict".
+            reasons.append("unreadable_table")
+            sentences.append("SALAAR held this answer back because a budget table in it could not be read, so its "
+                             "figures could not be checked.")
+        elif financial:
             reasons.append("mathematical_contradiction")
             sentences.append(f"SALAAR blocked this answer because {len(financial)} financial check(s) failed: "
                              "the figures contradict each other.")

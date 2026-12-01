@@ -592,6 +592,11 @@ function blockStageTitle(reasons) {
     return { title: "SALAAR's checks held back the answer",
              detail: "It repeated SALAAR's own instructions instead of answering. Nothing was sent to you." };
   }
+  if (r.has("unreadable_table")) {
+    // DEF-CC-060 (SIGN-47): a table that could not be read; nothing was compared, so nothing "did not add up".
+    return { title: "SALAAR's money check could not read a budget table",
+             detail: "Nothing was sent to you." };
+  }
   if (r.has("mathematical_contradiction")) {
     return { title: "SALAAR's money check held back the answer",
              detail: "Nothing was sent to you." };
