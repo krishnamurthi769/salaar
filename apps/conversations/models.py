@@ -155,6 +155,9 @@ class ConversationAttachment(TimeStampedModel):
     #: so a citation can point back to where in the file a claim came from. A list of
     #: Segment dicts (see apps/knowledge/segments.py). Empty for images and legacy rows.
     segments = models.JSONField(default=list, blank=True)
+    #: DEF-CC-051 (SIGN-46): where the founder put this file among the files sent with one question (1, 2, ...), so a
+    #: reload lists them in the order they were picked, not the order their uploads finished. 0 for older rows.
+    position = models.PositiveSmallIntegerField(default=0)
 
     #: DEF-001: endpoints read an attachment only through `objects.owned_by(user)`.
     objects = OwnedManager("user")

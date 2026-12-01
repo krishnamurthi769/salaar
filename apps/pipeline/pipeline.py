@@ -312,11 +312,13 @@ class ChatPipeline:
             # already tied to an earlier message is never re-pointed.
             if link_attachments:
                 from apps.conversations.models import ConversationAttachment
-                ConversationAttachment.objects.filter(
-                    id__in=[a.id for a in link_attachments],
-                    conversation=conversation,
-                    message__isnull=True,
-                ).update(message=user_message)
+                # DEF-CC-051 (SIGN-46): the order the founder picked them in (the send keeps it) is kept as `position`.
+                for position, att in enumerate(link_attachments, start=1):
+                    ConversationAttachment.objects.filter(
+                        id=att.id,
+                        conversation=conversation,
+                        message__isnull=True,
+                    ).update(message=user_message, position=position)
 
         # Attachment classification: direct argument or retrieve from active conversation
         effective_attachments = list(attachments or [])

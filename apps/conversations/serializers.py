@@ -112,7 +112,8 @@ class MessageSerializer(serializers.ModelSerializer):
                 # DEF-CC-050 (SIGN-35): only a document with readable text can be kept; the keep endpoint refuses the rest.
                 "keepable": (not a.is_image) and attachment_readability(a)[0] > 0,
             }
-            for a in sorted(obj.attachments.all(), key=lambda a: a.created_at)
+            # DEF-CC-051: the order the founder picked them in; older rows (position 0) keep upload order.
+            for a in sorted(obj.attachments.all(), key=lambda a: (a.position, a.created_at))
         ]
 
     def get_edited(self, obj) -> bool:
