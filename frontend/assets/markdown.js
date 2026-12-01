@@ -69,11 +69,19 @@ function undrawnVisual(kind, body, { unfinished = false } = {}) {
 const INTERNAL_LABEL = /[ \t]*\[(?:specialists?|agents?)['’]?s?[ \t]+(?:findings?|notes?|work|analysis|input)\]/gi;
 
 /**
+ * DEF-CC-057 (SIGN-44): a line made ONLY of a confidence label, which the model sometimes adds after each section
+ * ("- This is a cited fact from the lease."), reading "Label the confidence of each part" too literally. The whole line
+ * goes, its newline too. A sentence that says something more ("This is a cited fact from the lease that the rent is
+ * ₹48,000") is not matched: after the label only "from/in the|your|this|my" plus one or two words may follow.
+ */
+const FILLER_LINE = /^[ \t]*(?:[-*•+][ \t]+)?(?:\*\*|__|\*|_)?(?:this|that)[ \t]+is[ \t]+(?:a|an|my)[ \t]+(?:cited[ \t]+fact|estimate|reasoning|assumption)(?:[ \t]+(?:from|in)[ \t]+(?:the|your|this|my)[ \t]+[a-z]+(?:[ \t]+[a-z]+)?)?[ \t]*\.?[ \t]*(?:\*\*|__|\*|_)?[ \t]*(?:\r?\n|$)/gim;
+
+/**
  * DEF-CC-049: the answer without the model's internal tags. The page only: the saved answer and the checks' input are
  * unchanged. Copy, Listen and Download PDF read the drawn answer, so drawing it through here covers them too.
  */
 export function withoutInternalLabels(text) {
-  return String(text ?? "").replace(INTERNAL_LABEL, "");
+  return String(text ?? "").replace(INTERNAL_LABEL, "").replace(FILLER_LINE, "");
 }
 
 /**
