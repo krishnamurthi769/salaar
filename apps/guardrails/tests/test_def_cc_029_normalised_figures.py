@@ -44,6 +44,8 @@ def test_a_different_amount_or_an_unrelated_sentence_stays_unsupported(answer, s
 def test_a_figure_the_documents_give_for_another_item_is_never_lifted(monkeypatch):
     lease = "3. Monthly rent. Rs 48,000 per month.\n4. Security deposit. Six months' rent, Rs 2,88,000, refundable."
     answer = "Your monthly rent is Rs 2.88 lakh [1]."                                       # the deposit, in lakh
+    # This test is about lifting; catching the contradiction is DEF-CC-025b's job (its own tests), so it is off here.
+    monkeypatch.setattr(output, "CONTRADICTION_READS_NORMALISED", False)
     before = _check(answer, lease, rule=False, monkeypatch=monkeypatch)
     after = _check(answer, lease, rule=True, monkeypatch=monkeypatch)
     assert after.unsupported == before.unsupported == [answer] and after.contradicted == []
@@ -64,6 +66,8 @@ def _ways(value):
 
 
 def test_the_rule_only_lifts(monkeypatch):
+    # This proves DEF-CC-029's own direction; DEF-CC-025b (a separate, tighten-only change on top) is off here.
+    monkeypatch.setattr(output, "CONTRADICTION_READS_NORMALISED", False)
     rng = random.Random(29)
     lifted = 0
     for _ in range(400):

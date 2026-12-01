@@ -212,6 +212,9 @@ CONTRADICTION_RULE_ENABLED = True
 #: DEF-CC-029 (SIGN-49; rule 12 - lifts only): match money and percent figures by normalised value, not raw digits. A
 #: module flag so the direction test can compare with the rule off.
 NORMALISED_FIGURE_MATCH = True
+#: DEF-CC-025b (SIGN-49; rule 12 - tighten only): the contradiction check also reads amounts written another way (lakh,
+#: crore), through DEF-CC-029's normalised comparison. A module flag so the direction test can compare with it off.
+CONTRADICTION_READS_NORMALISED = True
 _SOURCE_SENTENCE = re.compile(r"(?<=[.!?])\s+|\n\s*\n")
 _AMOUNT_WORDS = frozenset({"rs", "inr", "rupee", "rupees", "lakh", "lakhs", "lac", "lacs", "crore", "crores", "cr"})
 _NEAR_BEFORE, _NEAR_AFTER = 4, 2          # the claim's words that say what a figure is: 4 before it, 2 after
@@ -439,6 +442,7 @@ def verify(
     sentences: list[SentenceCheck] = []
     source_figure_sets = None        # DEF-CC-029: each source's money/percent figures, read once when first needed
     money_contexts = None            # DEF-CC-025: each source amount with its words, read once when first needed
+    normalised_contradicted: list[str] = []   # DEF-CC-025b: sentences DEF-CC-029 refused to lift as contradicted
     sentence_terms: list[set] = []   # DEF-CC-028: each checked sentence's terms, for the relevance test
     money_candidates: list[str] = []  # DEF-CC-032: unsupported checked sentences, and [CALCULATED] lines kept exempt
     unsupported: list[str] = []
@@ -529,6 +533,7 @@ def verify(
                         if money_contexts is None:
                             money_contexts = [c for text in sources + support_sources for c in _money_contexts(text)]
                         if _contradicted_figures(body, money_contexts, allowed):
+                            normalised_contradicted.append(sentence)   # DEF-CC-025b reads it (below)
                             break   # not lifted: a lifted sentence must never become a new DEF-CC-025 block
                     supported = True
                     best = max(best, _overlap_pre(reduced_terms, terms))
@@ -680,6 +685,11 @@ def verify(
                 contexts = [c for text in sources + support_sources for c in _money_contexts(text)]
             if _contradicted_figures(body, contexts, allowed):
                 contradicted.append(check.sentence)
+        if CONTRADICTION_READS_NORMALISED:
+            # DEF-CC-025b (SIGN-49; rule 12 - tighten only): a sentence the normalised comparison (DEF-CC-029) would
+            # support, but whose figure the documents give for another item ("Your monthly rent is Rs 2.88 lakh" - the
+            # deposit), was released with only a disclosure. It counts as contradicted. Only ever adds a contradiction.
+            contradicted.extend(s for s in normalised_contradicted if s not in contradicted)
         if contradicted:
             notes.append(f"{len(contradicted)} sentence(s) state a money figure that the sources give for something "
                          "else.")
