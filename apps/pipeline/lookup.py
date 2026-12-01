@@ -16,7 +16,8 @@ from __future__ import annotations
 import re
 
 #: At most this many words. Longer questions usually ask for several things.
-MAX_WORDS = 15
+#: LOOKUP-REACH-01 (SIGN-44): 15 -> 20, so a student's plain 18-word question reaches the short answer too.
+MAX_WORDS = 20
 
 # Words that ask for a fact (owner-approved list, spec §3.1), matched as whole words, case-insensitive.
 # "what's"/"whats" are forms of "what"; "kitni"/"kitne" are inflections of the Hinglish "kitna".
@@ -31,6 +32,20 @@ _BROAD = re.compile(
     r"\b(should|analy|plan|compar|risk|advis|advice|explain why|summari[sz])", re.IGNORECASE)
 
 
+# LOOKUP-REACH-01 (SIGN-44): a terse request for a fact, with no question word ("Rent and due date from the attached
+# lease, one line.").
+_TERSE = re.compile(
+    r"\b(in one line|one line|just the|only the|from (?:the|my|this) (?:attached|uploaded)"
+    r"|from this (?:lease|document|file|agreement))\b", re.IGNORECASE)
+
+# LOOKUP-REACH-01: requests for ideas are never a lookup, whatever their length.
+_IDEAS = re.compile(r"\b(tactic|strateg|ideas?\b|tips?\b)", re.IGNORECASE)
+
+
+def _sentences(text: str) -> list[str]:
+    return [s for s in re.split(r"[?.!]+", text) if len(s.split()) >= 3]
+
+
 def is_narrow_lookup(question: str) -> bool:
     """True only for one short question that asks for a fact and nothing broader."""
     text = (question or "").strip()
@@ -40,6 +55,10 @@ def is_narrow_lookup(question: str) -> bool:
         return False
     if len(text.split()) > MAX_WORDS:
         return False
-    if _BROAD.search(text):
+    if _BROAD.search(text) or _IDEAS.search(text):
         return False
-    return bool(_FACT.search(text))
+    if len(_sentences(text)) > 1:          # two requests in two sentences
+        return False
+    if text.count(",") >= 3:               # a list of several things
+        return False
+    return bool(_FACT.search(text) or _TERSE.search(text))
