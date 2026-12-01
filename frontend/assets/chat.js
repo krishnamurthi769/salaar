@@ -1366,7 +1366,7 @@ function setStatus(text) {
  * already plain (SIGN-24/25: the word count, the check, the number of claims checked) show the server's own text.
  * Any other stage leaves the line as it was.
  */
-const PLAIN_SERVER_STEPS = new Set(["writing", "checking", "checked", "reading_scan"]);   // item 8: "reading_scan"
+const PLAIN_SERVER_STEPS = new Set(["writing", "checking", "checked", "reading_scan", "fixing"]);   // item 8: "reading_scan"; DEF-CC-043: "fixing"
 const STAGE_WORDS = {
   PROCESSING_ATTACHMENTS: { running: "Reading your files", completed: "Your files are ready" },
   AGENT_SELECTION: { running: "Choosing how to answer", completed: "Choosing how to answer" },

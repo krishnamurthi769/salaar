@@ -1101,6 +1101,7 @@ class ChatPipeline:
 
         # Layer 07 — verify the answer against the evidence it was given.
         verdict_payload = None
+        retried = False             # DEF-CC-043 (SIGN-46): released after one retry with the checks' feedback
         answer_gate_status = None   # DEF-CC-030: the answer check's own status, before the Critic can override it
         checking_started = time.monotonic()
         if self.verify_enabled and text_out:
@@ -1118,16 +1119,105 @@ class ChatPipeline:
             support = build_support_evidence(doc_attachments, retrieved=att_evidence, kept=evidence)
             for message in support.limited:
                 yield ("warning", {"code": "verification_limited", "message": message})
-            verdict = verify(
-                text_out, evidence=evidence, scope_classifier=self.guard.classifier,
-                given_figures=figures(guard.sanitized_text),
-                plan_figures=figures(structured_plan["blueprint_markdown"]) if structured_plan else frozenset(),
-                support_evidence=support.evidence, support_limited=support.limited,
-                # DEF-CC-058 (SIGN-46): the founder's own words and files, so their own email or phone is not a leak.
-                founder_inputs="\n".join([text or ""] + [getattr(a, "extracted_text", "") or "" for a in doc_attachments]),
-            )
+            # DEF-CC-058 (SIGN-46): the founder's own words and files, so their own email or phone is not a leak.
+            founder_inputs = "\n".join([text or ""] + [getattr(a, "extracted_text", "") or "" for a in doc_attachments])
+
+            def _check(candidate):
+                """The answer check and the Critic on one exact text. DEF-CC-043 (SIGN-46): the same two checks,
+                unchanged, for the first draft and for the retried one."""
+                v = verify(
+                    candidate, evidence=evidence, scope_classifier=self.guard.classifier,
+                    given_figures=figures(guard.sanitized_text),
+                    plan_figures=figures(structured_plan["blueprint_markdown"]) if structured_plan else frozenset(),
+                    support_evidence=support.evidence, support_limited=support.limited,
+                    founder_inputs=founder_inputs,
+                )
+                c = None
+                # Phase 06.3.7: Multi-Dimensional Critic Agent Verification
+                if getattr(intent, "business_context", None):
+                    from apps.guardrails.critic import CriticAgent
+                    c = CriticAgent.evaluate(
+                        candidate,
+                        context=intent.business_context,
+                        applicability=applicability_assessment,
+                        total_budget=float(intent.budget_inr) if intent.budget_inr else None,
+                        authoritative_plan=structured_plan,
+                        deliverables=getattr(intent, "deliverables", []),
+                        goal=guard.sanitized_text,
+                    )
+                return v, c
+
+            verdict, critic_eval = _check(text_out)
             metrics.record_event("output_verification", passed=str(verdict.passed).lower())
             metrics.observe("salaar_output_faithfulness", verdict.faithfulness)
+
+            # DEF-CC-043 (SIGN-46): held back ONLY for unsourced money, budget arithmetic and/or unsupported claims ->
+            # write the answer once more with what failed, then the same two checks on the exact new text. The first
+            # draft is never released, sent or saved; only rule names and counts are logged.
+            from apps.pipeline import retry as _retry
+            first_payload = verdict.as_dict()
+            if critic_eval is not None and not critic_eval.passed:
+                first_payload["status"] = "BLOCK"
+            retry_causes = _retry.causes(verdict, first_payload, critic_eval)
+            if retry_causes:
+                fix_event = {"stage": "VERIFICATION", "status": "running", "step": "fixing",
+                             "message": _retry.progress_message(retry_causes), "execution_id": exec_id}
+                first_rules = sorted({f.issue for f in _retry._financial_errors(critic_eval)})
+                retry_stream = self.router.stream(
+                    _retry.messages(messages, text_out, _retry.feedback(verdict, critic_eval, retry_causes)),
+                    **stream_kwargs)
+                chunks: list[str] = []
+                failed = ""
+                last_fix = time.monotonic()
+                try:
+                    yield ("lifecycle", dict(fix_event))
+                    for chunk in retry_stream:
+                        chunks.append(chunk)
+                        if time.monotonic() - last_fix >= progress_every:
+                            last_fix = time.monotonic()
+                            # Also how the server learns the founder's browser has gone (Stop).
+                            yield ("lifecycle", dict(fix_event))
+                except GeneratorExit:
+                    # Stop really stops (SIGN-24), during the retry too: charged as used (SIGN-27), nothing released.
+                    retry_stream.close()
+                    if self.metering_enabled and owner is not None and usage_record.billable_tokens:
+                        self._meter(owner, tokens=usage_record.billable_tokens, run_id=agent_run_id,
+                                    idem_key=f"usage:{idem_key}:stopped" if idem_key else "",
+                                    usage_basis=usage_record.basis or "estimated")
+                    self._persist_assistant(conversation,
+                                            f"[GENERATION INTERRUPTED - EXECUTION {exec_id}]: Stopped by you.")
+                    raise
+                except LLMError as exc:          # a failed retry leaves the answer held back, as today
+                    chunks, failed = [], f"model error ({exc.code})"
+                new_text = "".join(chunks)
+                passed_again = False
+                if new_text.strip():
+                    new_text, _ = correct_citations(new_text, evidence)
+                    yield ("lifecycle", {"stage": "VERIFICATION", "status": "running", "step": "checking",
+                                         "message": "Checking the answer again.", "execution_id": exec_id})
+                    # The second check is final, whatever it says (at most one retry).
+                    text_out = new_text
+                    verdict, critic_eval = _check(text_out)
+                    second = verdict.as_dict()
+                    passed_again = (second.get("status") != "BLOCK" and verdict.passed
+                                    and (critic_eval is None or critic_eval.passed))
+                    retried = passed_again
+                else:
+                    failed = failed or "empty answer"
+                logger.info("answer retried", extra={
+                    "event": "answer_retried", "execution_id": exec_id, "causes": retry_causes, "rules": first_rules,
+                    "passed_second_check": passed_again, "failed": failed})
+                # The retry is charged like any model call (SIGN-27): the totals from the router's record.
+                composer_calls = [c for c in usage_record.calls if c.kind == "stream"]
+                usage["tokens_in"] = sum(c.input_tokens or 0 for c in composer_calls)
+                usage["tokens_out"] = sum(c.output_tokens or 0 for c in composer_calls)
+                usage["tokens_agents"] = max(0, usage_record.total_tokens - usage["tokens_in"] - usage["tokens_out"])
+                usage["total"] = usage["tokens_in"] + usage["tokens_out"] + usage["tokens_agents"]
+                usage["billable_tokens"] = usage_record.billable_tokens
+                usage["usage_basis"] = usage_record.basis
+                usage["estimated"] = usage_record.estimated
+                usage["served_providers"] = usage_record.served_providers
+
             verdict_payload = verdict.as_dict()
             answer_gate_status = verdict_payload.get("status")
             claims = int(verdict_payload.get("checked") or 0)
@@ -1135,19 +1225,7 @@ class ChatPipeline:
                                  "message": f"Checked {claims} claims against your sources.",
                                  "execution_id": exec_id})
 
-            # Phase 06.3.7: Multi-Dimensional Critic Agent Verification
-            critic_eval = None
-            if getattr(intent, "business_context", None):
-                from apps.guardrails.critic import CriticAgent, CriticVerdict
-                critic_eval = CriticAgent.evaluate(
-                    text_out,
-                    context=intent.business_context,
-                    applicability=applicability_assessment,
-                    total_budget=float(intent.budget_inr) if intent.budget_inr else None,
-                    authoritative_plan=structured_plan,
-                    deliverables=getattr(intent, "deliverables", []),
-                    goal=guard.sanitized_text,
-                )
+            if critic_eval is not None:
                 yield ("verification", {
                     "stage": "critic_agent",
                     "verdict": critic_eval.verdict.value,
@@ -1317,6 +1395,8 @@ class ChatPipeline:
             "verified": True,
             "execution_id": exec_id,
             "content_hash": content_hash,
+            # DEF-CC-043 (SIGN-46): only when released after the retry, so every other stream is unchanged.
+            **({"retried": True} if retried else {}),
             **composer.answer_meta(citations=citations,
                                    as_of=as_of.date().isoformat() if as_of else None),
         })
