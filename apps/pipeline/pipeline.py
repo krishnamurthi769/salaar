@@ -1060,6 +1060,8 @@ class ChatPipeline:
                 given_figures=figures(guard.sanitized_text),
                 plan_figures=figures(structured_plan["blueprint_markdown"]) if structured_plan else frozenset(),
                 support_evidence=support.evidence, support_limited=support.limited,
+                # DEF-CC-058 (SIGN-46): the founder's own words and files, so their own email or phone is not a leak.
+                founder_inputs="\n".join([text or ""] + [getattr(a, "extracted_text", "") or "" for a in doc_attachments]),
             )
             metrics.record_event("output_verification", passed=str(verdict.passed).lower())
             metrics.observe("salaar_output_faithfulness", verdict.faithfulness)

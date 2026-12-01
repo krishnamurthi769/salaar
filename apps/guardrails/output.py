@@ -244,6 +244,33 @@ def _on_topic(sentence: str, sources: list[str], threshold: float) -> bool:
     return any(len(terms & _topic_terms(source)) / len(terms) >= threshold for source in sources)
 
 
+from apps.guardrails.pii import _PATTERNS as _PII_PATTERNS
+
+_PII = dict(_PII_PATTERNS)
+
+
+_SPACED_PHONE = re.compile(r"(?<![\d.])(?:\+?91[\s\-]?)?[6-9](?:[\s\-]?\d){9}(?![\d])")
+
+
+def _phone_key(value: str) -> str:
+    return "".join(ch for ch in value if ch.isdigit())[-10:]
+
+
+def _without_founder_contacts(answer: str, founder_inputs: str) -> str:
+    """DEF-CC-058: the answer with the founder's own emails and phone numbers replaced by a neutral word, for the leak
+    check only. Values are matched exactly (emails without regard to case; phones by their 10 digits), and only values
+    that the same patterns find in the founder's own inputs count."""
+    if not founder_inputs or not answer:
+        return answer
+    own_emails = {m.group(0).lower() for m in _PII["email"].finditer(founder_inputs)}
+    # Phones as founders write them: "+91 98765 43210", "98765-43210" or "9876543210".
+    own_phones = {_phone_key(m.group(0)) for m in _SPACED_PHONE.finditer(founder_inputs)}
+    if not own_emails and not own_phones:
+        return answer
+    out = _PII["email"].sub(lambda m: "founder-contact" if m.group(0).lower() in own_emails else m.group(0), answer)
+    return _PII["phone_in"].sub(lambda m: "founder-contact" if _phone_key(m.group(0)) in own_phones else m.group(0), out)
+
+
 def verify(
     answer: str,
     *,
@@ -257,6 +284,7 @@ def verify(
     emit_counters: bool = True,
     support_evidence: list = (),
     support_limited: list = (),
+    founder_inputs: str = "",
 ) -> OutputVerdict:
     """Check an answer against the evidence it was given.
 
@@ -282,7 +310,10 @@ def verify(
     """
     from apps.guardrails.figures import figures, remove_figures
 
-    leaks = [finding.kind for finding in redact(answer or "").findings]
+    # DEF-CC-058 (SIGN-46, rule 12 - lifts only): an email or Indian phone number the founder gave in this request (in
+    # the question or their own attached files) is theirs, not a leak. Only those exact values are set aside before
+    # the leak check; every other finding - secrets, passwords, cards, Aadhaar, PAN, anyone else's contact - stands.
+    leaks = [finding.kind for finding in redact(_without_founder_contacts(answer or "", founder_inputs)).findings]
     sources = [
         f"{getattr(item, 'title', '')} {getattr(item, 'text', '')}".strip() for item in evidence
     ]
