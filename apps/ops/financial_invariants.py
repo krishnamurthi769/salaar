@@ -404,7 +404,15 @@ def extract_budget_section(text: str) -> str:
     return section if section is not None else text
 
 
-def parse_budget_allocations(text: str, return_metadata: bool = False) -> tuple[Any, ...]:
+#: DEF-CC-059 T1 (SIGN-47): a label on the fence line before the JSON ("```table Setup budget {...}"), read exactly as the
+#: page's DESCRIBED_FENCE reads it (frontend/assets/markdown.js): label = the rest of the fence line up to the first "{".
+#: Such a block with a valid JSON object is drawn by the page, so it is never "malformed" (rule 12, lifts only). Its rows
+#: are read only when `read_labelled` (a plan answer, the one place where "malformed" was an ERROR); otherwise it is
+#: skipped, so the lines read are exactly those read before.
+_FENCE_LABEL = re.compile(r"([^\n{`]*)(\{[\s\S]*)$")
+
+
+def parse_budget_allocations(text: str, return_metadata: bool = False, read_labelled: bool = False) -> tuple[Any, ...]:
     """Extract line items (name, amount, percentage), stated total, and structural anomaly metadata.
     
     Scoped strictly to the startup budget section to avoid conflating monthly OpEx or projections.
@@ -430,6 +438,16 @@ def parse_budget_allocations(text: str, return_metadata: bool = False) -> tuple[
     raw_json_blocks = list(re.finditer(r"```table\s*(.*?)\s*```", text, re.DOTALL))
     for m in raw_json_blocks:
         block_text = m.group(1).strip()
+        labelled = _FENCE_LABEL.match(block_text) if not block_text.startswith("{") else None
+        if labelled:
+            try:
+                labelled_data = json.loads(labelled.group(2))
+            except ValueError:
+                labelled_data = None
+            if isinstance(labelled_data, dict):
+                if not read_labelled:
+                    continue            # drawn by the page; outside a plan its rows are not read, as before
+                block_text = labelled.group(2)
         try:
             data = json.loads(block_text)
             header_str = (data.get("title", "") + " " + " ".join(data.get("columns", []))).lower()
@@ -797,7 +815,8 @@ class FinancialInvariantValidator:
         # ------------------------------------------------------------------
         # 1. Structural & Syntax Invariants (Malformed JSON, Truncated Markdown)
         # ------------------------------------------------------------------
-        items, stated_total, metadata = parse_budget_allocations(text, return_metadata=True)
+        items, stated_total, metadata = parse_budget_allocations(
+            text, return_metadata=True, read_labelled=authoritative_plan is not None)   # DEF-CC-059 T1
 
         # DEF-010c: say "I could not find a budget" instead of inventing one. Advisory only:
         # nothing was evaluated, so nothing is claimed to be wrong.
