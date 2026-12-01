@@ -51,9 +51,11 @@ const VISUAL_NOUN = { chart: "chart", steps: "plan", timeline: "plan", workflow:
  * text in the answer, and never repaired - a repair could put a figure beside the wrong item. A quiet note instead,
  * with the original kept, closed, behind "Show the data".
  */
-function undrawnVisual(kind, body) {
+function undrawnVisual(kind, body, { unfinished = false } = {}) {
   const noun = VISUAL_NOUN[String(kind || "").toLowerCase()] ?? "table";
-  return `<figure class="viz viz-undrawn"><p class="viz-undrawn-note">SALAAR wrote a ${noun} here that could not be drawn.</p>`
+  const note = unfinished ? `SALAAR started a ${noun} here that it did not finish.`   // DEF-CC-054
+    : `SALAAR wrote a ${noun} here that could not be drawn.`;
+  return `<figure class="viz viz-undrawn"><p class="viz-undrawn-note">${note}</p>`
     + `<details class="viz-undrawn-data"><summary>Show the data</summary>`
     + `<pre class="md-code"><code>${escapeHtml(String(body).trim())}</code></pre></details></figure>`;
 }
@@ -75,9 +77,18 @@ export function withoutInternalLabels(text) {
 }
 
 /**
- * Render Markdown to HTML. The input is escaped before anything else touches it.
+ * DEF-CC-054 (SIGN-44): in a FINISHED answer, a data block that opens and never closes runs to the end of the text.
+ * Only checked when `final` is set (after `done`, and on reload): while an answer is still arriving, an open block is
+ * simply unfinished.
  */
-export function renderMarkdown(text) {
+const UNCLOSED_VISUAL =
+  /(?:^|\n)[ \t]*`{3,4}[ \t]*(chart|table|cards|steps|timeline|workflow|diagram|warning|actions?|metrics?|json)?\b[^\n{`]*\r?\n?[ \t]*(\{\s*"title"[^`]*)$/i;
+
+/**
+ * Render Markdown to HTML. The input is escaped before anything else touches it.
+ * `final`: the answer is complete (DEF-CC-054).
+ */
+export function renderMarkdown(text, { final = false } = {}) {
   if (!text) return "";
   text = withoutInternalLabels(text);   // DEF-CC-049
 
@@ -120,6 +131,16 @@ export function renderMarkdown(text) {
       return _match;
     }
   );
+
+  if (final) {
+    // DEF-CC-054: whatever is left of an unclosed data block at the end becomes the note, its data kept closed.
+    source = source.replace(UNCLOSED_VISUAL, (match, tag, body) => {
+      // Runaway data has no paragraph break; ordinary text after a stray fence is left alone.
+      if (/\n[ \t]*\r?\n/.test(body)) return match;
+      fences.push(undrawnVisual(tag || "", body, { unfinished: true }));
+      return `\n\u0000BLOCK${fences.length - 1}\u0000\n`;
+    });
+  }
 
   source = escapeHtml(source);
 

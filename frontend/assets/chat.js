@@ -377,13 +377,14 @@ function quarantineProvisionalContent(rawText) {
   return renderedHtml;
 }
 
-function paintAnswer(article, text, immediate = false) {
+function paintAnswer(article, text, immediate = false, final = false) {
   const node = textNode(article);
   if (!node) return;
 
+  // DEF-CC-054: `final` only once the answer is complete (after `done`, and on reload).
   const paint = (targetText) => {
     const isProvisional = article && article.dataset.provisional === "true" && article.dataset.verificationStatus !== "verified";
-    let html = isProvisional ? quarantineProvisionalContent(targetText) : renderMarkdown(targetText);
+    let html = isProvisional ? quarantineProvisionalContent(targetText) : renderMarkdown(targetText, { final });
     node.innerHTML = html;
   };
 
@@ -2183,7 +2184,7 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
               }
               break;
             }
-            if (answerText.trim()) paintAnswer(answer, answerText, true);
+            if (answerText.trim()) paintAnswer(answer, answerText, true, true);   // DEF-CC-054: complete
             renderAsOf(answer, data.as_of);
             // The stored list is authoritative: its order is the order of the answer's [n] numbers.
             if (data.citations?.length) renderCitations(answer, data.citations);
@@ -2390,7 +2391,7 @@ async function openConversation(id) {
             <p style="margin:0; font-size:0.9rem; color:#333333;">${desc}</p>
           </div>`;
       } else {
-        paintAnswer(article, content, true);
+        paintAnswer(article, content, true, true);   // DEF-CC-054: a saved answer is complete
         renderCitations(article, message.citations);   // DEF-CC-047 D3: the sources come back after a reload
       }
     }
