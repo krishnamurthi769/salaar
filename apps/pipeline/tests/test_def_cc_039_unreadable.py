@@ -251,7 +251,7 @@ class TestTheInterface:
         assert json.loads(result.stdout) == "Based on 2 passages."
 
     def test_the_chip_warns_when_a_file_has_no_readable_text(self):
-        assert "scans can't be read yet" in _call("attachmentMeta", {"status": "ready", "size": 2048, "pages": 2,
+        assert "scanned: SALAAR reads it when you ask" in _call("attachmentMeta", {"status": "ready", "size": 2048, "pages": 2,
                                                              "readablePages": 0})
         partly = _call("attachmentMeta", {"status": "ready", "size": 2048, "pages": 5, "readablePages": 3})
         assert "2 of 5" in partly

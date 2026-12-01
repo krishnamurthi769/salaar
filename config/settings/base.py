@@ -419,6 +419,10 @@ CORS_ALLOW_HEADERS = [
 
 # --- Phase 7: verification, cost and service objectives --------------------
 OUTPUT_VERIFICATION_ENABLED = env.bool("OUTPUT_VERIFICATION_ENABLED", default=True)
+# Item 8 (SIGN-46): scanned PDFs are read with Sarvam Document AI "Parse" when the founder asks (SALAAR pays
+# Rs 0.50 a page; at most this many pages per file). Needs the Sarvam key; off when the key is blank.
+SARVAM_DOC_AI_ENABLED = env.bool("SARVAM_DOC_AI_ENABLED", default=True)
+SARVAM_PARSE_MAX_PAGES = env.int("SARVAM_PARSE_MAX_PAGES", default=20)
 OUTPUT_FAITHFULNESS_TARGET = env.float("OUTPUT_FAITHFULNESS_TARGET", default=0.6)
 
 GLOBAL_DAILY_TOKEN_BUDGET = env.int("GLOBAL_DAILY_TOKEN_BUDGET", default=50_000_000)

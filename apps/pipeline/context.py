@@ -46,7 +46,7 @@ def unreadable_note(filenames: list[str]) -> str:
     return (
         f"The founder attached {names}, but {'it' if one else 'they'} could not be read: "
         f"{'it has' if one else 'they have'} no readable text (a scan or pictures of pages), "
-        "and SALAAR cannot read scans yet. If the question is about "
+        "and SALAAR could not read its pages. If the question is about "
         f"{'this file' if one else 'these files'}, say plainly that it could not be read and ask for the "
         "original document or the text. Never say that no document was provided."
     )

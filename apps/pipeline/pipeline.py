@@ -349,6 +349,35 @@ class ChatPipeline:
         # DEF-CC-039: a document with no readable text (a scan: chat uploads run no OCR) used to be
         # dropped silently, and a paid answer said no document had been provided. Name it instead.
         from apps.pipeline.context import attachment_readability
+        # Item 8 (SIGN-46): a scanned PDF (no readable page) is read with Sarvam Document AI, once; its pages are
+        # kept on the file, so later questions reuse them. A failure leaves it unreadable, as before (DEF-CC-039).
+        sarvam_key = (getattr(settings, "LLM_PROVIDERS", {}).get("sarvam") or {}).get("api_key", "")
+        if doc_attachments and sarvam_key and getattr(settings, "SARVAM_DOC_AI_ENABLED", False):
+            from apps.knowledge.sarvam_parse import ParseError, parse_pdf
+            for att in doc_attachments:
+                readable, parts = attachment_readability(att)
+                if readable or not (att.filename or "").lower().endswith(".pdf"):
+                    continue
+                cap = int(getattr(settings, "SARVAM_PARSE_MAX_PAGES", 20))
+                n = min(parts, cap)
+                yield ("lifecycle", {"stage": "PROCESSING_ATTACHMENTS", "status": "running", "step": "reading_scan",
+                                     "message": f"Reading your scanned file ({n} page{'s' if n != 1 else ''})…",
+                                     "execution_id": exec_id})
+                try:
+                    with att.file.open("rb") as fh:
+                        data = fh.read()
+                    read = parse_pdf(data, filename=att.filename, api_key=sarvam_key, max_pages=cap)
+                except (ParseError, OSError, ValueError) as exc:
+                    logger.info("scan not read", extra={"event": "ocr_parse_failed", "reason": str(exc)[:80]})
+                    continue
+                segments = [{"text": text, "index": i, "method": "sarvam_parse", "page": page,
+                             "confidence": None, "needs_ocr": False} for i, (page, text) in enumerate(read["pages"])]
+                for page in range(read["sent"] + 1, read["total"] + 1):     # past the cap: said, never hidden
+                    segments.append({"text": "", "index": len(segments), "method": "pdf_ocr_needed", "page": page,
+                                     "confidence": 0.0, "needs_ocr": True})
+                att.segments = segments
+                att.extracted_text = "\n\n".join(f"--- Page {page} ---\n{text}" for page, text in read["pages"])
+                att.save(update_fields=["segments", "extracted_text"])
         unreadable_files = [a.filename for a in doc_attachments if attachment_readability(a)[0] == 0]
         if attachments and doc_attachments and not has_images and len(unreadable_files) == len(doc_attachments):
             # Nothing attached to this message can be read: stop before any model call, with no charge.
@@ -356,7 +385,7 @@ class ChatPipeline:
             one = len(unreadable_files) == 1
             message = (
                 f"I can't read {names}: {'it has' if one else 'they have'} no text in "
-                f"{'it' if one else 'them'} (a scan or pictures of pages), and SALAAR can't read scans yet. "
+                f"{'it' if one else 'them'} (a scan or pictures of pages), and SALAAR could not read its pages this time. "
                 "Upload the original document (Word, Excel, or a PDF saved from it), or paste the text."
             )
             logger.info("document unreadable", extra={"event": "document_unreadable",

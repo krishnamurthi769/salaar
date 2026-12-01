@@ -1353,7 +1353,7 @@ function setStatus(text) {
  * already plain (SIGN-24/25: the word count, the check, the number of claims checked) show the server's own text.
  * Any other stage leaves the line as it was.
  */
-const PLAIN_SERVER_STEPS = new Set(["writing", "checking", "checked"]);
+const PLAIN_SERVER_STEPS = new Set(["writing", "checking", "checked", "reading_scan"]);   // item 8: "reading_scan"
 const STAGE_WORDS = {
   PROCESSING_ATTACHMENTS: { running: "Reading your files", completed: "Your files are ready" },
   AGENT_SELECTION: { running: "Choosing how to answer", completed: "Choosing how to answer" },
@@ -1452,7 +1452,7 @@ function readyAttachmentIds() {
 function attachmentMeta(a) {
   if (a.status === "uploading") return "reading…";
   if (a.status === "error") return a.error || "couldn't read";
-  if (a.pages && a.readablePages === 0) return "no readable text: scans can't be read yet";
+  if (a.pages && a.readablePages === 0) return "scanned: SALAAR reads it when you ask";   // item 8 (SIGN-46)
   if (a.pages && a.readablePages < a.pages) {
     return `${a.pages - a.readablePages} of ${a.pages} parts have no readable text`;
   }
@@ -1614,8 +1614,8 @@ async function uploadOne(entry) {
     entry.status = "ready";
     if (entry.pages && entry.readablePages === 0) {
       // DEF-CC-039 (accept with a warning): keep the file, say now what a question about it will do.
-      toast(`"${entry.name}" has no readable text: it is pictures of pages, and SALAAR can't read scans yet. `
-        + "A question about it alone will stop without any charge. Upload the original document instead.", "error");
+      // Item 8 (SIGN-46): a scan is read with Sarvam Document AI when the founder asks (up to 20 pages).
+      toast(`"${entry.name}" is a scan (pictures of pages). SALAAR will read its pages when you ask about it.`, "info");
     }
   } catch (error) {
     entry.status = "error";
