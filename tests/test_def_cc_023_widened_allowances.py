@@ -57,11 +57,16 @@ def test_plan_figures_count_as_restated_inputs_too(caplog):
     assert rec.allowance_plan_hits == 1
 
 
-def test_def_cc_029_stays_pinned_without_a_founder_figure():
-    """No founder figure: ₹5 lakh against ₹5,00,000 is still unsupported (DEF-CC-029, fixed separately)."""
+def test_def_cc_029_stays_pinned_without_a_founder_figure(monkeypatch):
+    """No founder figure: ₹5 lakh against ₹5,00,000 was unsupported (DEF-CC-029). It is now fixed separately
+    (NORMALISED_FIGURE_MATCH, SIGN-49): unsupported with that rule off, as pinned here before; supported with it on."""
+    from apps.guardrails import output
     sentence = "Your budget is ₹5 lakh."
-    v = verify(sentence, evidence=[_ev("Founder plan. Total budget is ₹5,00,000 for 90 days.")], emit_counters=False)
-    assert v.unsupported == [sentence]
+    source = [_ev("Founder plan. Total budget is ₹5,00,000 for 90 days.")]
+    monkeypatch.setattr(output, "NORMALISED_FIGURE_MATCH", False)
+    assert verify(sentence, evidence=source, emit_counters=False).unsupported == [sentence]
+    monkeypatch.setattr(output, "NORMALISED_FIGURE_MATCH", True)
+    assert verify(sentence, evidence=source, emit_counters=False).unsupported == []
 
 
 def test_remove_figures_takes_out_only_the_allowed_typed_figures():

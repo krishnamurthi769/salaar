@@ -209,6 +209,9 @@ NO_SOURCE_FIGURES_NOTE = "Figures in this answer are not verified against any do
 #: Applied last in verify(): it only raises a status to BLOCK and adds a count; no other field moves. A module flag
 #: so the direction test can compare with the rule off.
 CONTRADICTION_RULE_ENABLED = True
+#: DEF-CC-029 (SIGN-49; rule 12 - lifts only): match money and percent figures by normalised value, not raw digits. A
+#: module flag so the direction test can compare with the rule off.
+NORMALISED_FIGURE_MATCH = True
 _SOURCE_SENTENCE = re.compile(r"(?<=[.!?])\s+|\n\s*\n")
 _AMOUNT_WORDS = frozenset({"rs", "inr", "rupee", "rupees", "lakh", "lakhs", "lac", "lacs", "crore", "crores", "cr"})
 _NEAR_BEFORE, _NEAR_AFTER = 4, 2          # the claim's words that say what a figure is: 4 before it, 2 after
@@ -404,7 +407,7 @@ def verify(
     to check in full: each is added to the notes and turns a clean PASS into PASS_WITH_DISCLOSURES.
     It never lifts a BLOCK.
     """
-    from apps.guardrails.figures import figures, remove_figures
+    from apps.guardrails.figures import MONEY, PERCENT, figures, remove_figures
 
     # DEF-CC-058 (SIGN-46, rule 12 - lifts only): an email or Indian phone number the founder gave in this request (in
     # the question or their own attached files) is theirs, not a leak. Only those exact values are set aside before
@@ -434,6 +437,8 @@ def verify(
     assumptions_kept = 0
 
     sentences: list[SentenceCheck] = []
+    source_figure_sets = None        # DEF-CC-029: each source's money/percent figures, read once when first needed
+    money_contexts = None            # DEF-CC-025: each source amount with its words, read once when first needed
     sentence_terms: list[set] = []   # DEF-CC-028: each checked sentence's terms, for the relevance test
     money_candidates: list[str] = []  # DEF-CC-032: unsupported checked sentences, and [CALCULATED] lines kept exempt
     unsupported: list[str] = []
@@ -500,6 +505,34 @@ def verify(
                     supported = True
                     body_terms, body_numbers = reduced_terms, reduced_numbers   # citations judged the same way
                     best = max([best] + [_overlap_pre(reduced_terms, terms) for terms, _ in every_source])
+
+        claim_figures = (frozenset(f for f in figures(body) if f.kind in (MONEY, PERCENT))
+                         if not supported and NORMALISED_FIGURE_MATCH and every_source else frozenset())
+        if claim_figures:
+            # DEF-CC-029 (SIGN-49; rule 12 - lifts only): "₹5 lakh" against a source saying "Rs 5,00,000" failed the
+            # raw number test (5 is not 500000). A money or percent figure the SAME source states, compared by its
+            # normalised value, is taken out, and the rest of the sentence must pass the same two conditions against
+            # that source. Only ever turns an unsupported sentence into a supported one; DEF-CC-025 still checks it.
+            # Only sources stating one of the sentence's own figures are tried (DEF-CC-024 T15: 500 segments stay fast).
+            if source_figure_sets is None:
+                source_figure_sets = [frozenset(f for f in figures(text) if f.kind in (MONEY, PERCENT))
+                                      for text in sources + support_sources]
+            for (terms, numbers), source_figures in zip(every_source, source_figure_sets):
+                if not (claim_figures & source_figures):
+                    continue
+                reduced = remove_figures(body, source_figures)
+                if reduced == body:
+                    continue
+                reduced_terms = _content_terms(reduced)
+                if _supports_pre(reduced_terms, _numbers(reduced), terms, numbers, min_overlap):
+                    if CONTRADICTION_RULE_ENABLED and _money_spans(body):
+                        if money_contexts is None:
+                            money_contexts = [c for text in sources + support_sources for c in _money_contexts(text)]
+                        if _contradicted_figures(body, money_contexts, allowed):
+                            break   # not lifted: a lifted sentence must never become a new DEF-CC-025 block
+                    supported = True
+                    best = max(best, _overlap_pre(reduced_terms, terms))
+                    break
 
         cited = [int(n) - 1 for n in _CITATION.findall(sentence)]
         citation_supported = None
@@ -636,7 +669,7 @@ def verify(
     # no other field moves (governance rule 12, tighten only). Only sentences the checks above called supported.
     contradicted: list[str] = []
     if CONTRADICTION_RULE_ENABLED and every_source:
-        contexts = None
+        contexts = money_contexts       # DEF-CC-029 may already have read them
         for check in sentences:
             if not check.supported:
                 continue

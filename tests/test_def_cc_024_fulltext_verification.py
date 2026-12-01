@@ -273,7 +273,10 @@ def _oracle_supported(sentence, sources, min_overlap=0.34):
     return bool(sources) and any(O._supports(body, s, min_overlap) for s in sources)
 
 
-def test_t11_cached_verdicts_match_the_uncached_rule_on_seeded_pairs():
+def test_t11_cached_verdicts_match_the_uncached_rule_on_seeded_pairs(monkeypatch):
+    # The oracle is the raw-digit rule; DEF-CC-029's normalised-figure lift (SIGN-49) is tested on its own, so it is
+    # off here: this test proves the cached rule equals the uncached one.
+    monkeypatch.setattr(O, "NORMALISED_FIGURE_MATCH", False)
     rng = random.Random(24)
     vocab = ("revenue cost rent deposit margin kiosk pilot lease bay clause lakh crore month quarter "
              "budget staff hiring growth market city store unit price order").split()
