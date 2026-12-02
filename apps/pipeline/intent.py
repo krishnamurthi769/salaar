@@ -161,6 +161,9 @@ def own_operating_figures(text: str) -> bool:
     return bool(_OWN_FIGURES.search(text or ""))
 
 
+#: DEF-CC-077: asking for a name, tagline, slogan or logo.
+_NAMING_ASK = re.compile(r"(?i)\b(brand\s*names?|names?\s+for|naming|taglines?|slogans?|logos?)\b")
+
 #: DEF-CC-072: a question that already says what it wants.
 _SPECIFIC_ASK = re.compile(
     r"(?i)(\?|\b(what (are|is) the|which|how (can|do|does|should|to|much|many)|steps to|write|draft|suggest|list|"
@@ -495,7 +498,10 @@ def analyze(text: str, *, answered_clarification: bool = False,
         critical.append("operating_model")
     elif (b_context.subtype == "digital_agency" or ("agency" in combined_context and b_context.is_digital_remote)) and not any(kw in combined_context for kw in ("marketing", "web", "design", "seo", "software", "content", "dev", "performance")):
         critical.append("agency_niche")
-    if location is None and not b_context.is_digital_remote and (
+    # DEF-CC-077 (SIGN-49): a name, a tagline or a logo does not depend on the town, so "Suggest 5 brand names for my
+    # snacks brand" is answered instead of being asked "Which city or area is this in?".
+    naming_only = bool(_NAMING_ASK.search(text)) and set(detected) <= {"go_to_market"}
+    if location is None and not b_context.is_digital_remote and not naming_only and (
         any(d in detected for d in ("market_analysis", "competitor_analysis"))
         or (kind in LOCAL_KINDS and b_context.requires_physical_locality)
     ):
