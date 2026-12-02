@@ -139,6 +139,16 @@ _REQUEST = re.compile(
 )
 
 
+#: DEF-CC-072: words that mean the money really decides the answer, so the budget is worth asking for.
+_BUDGET_DECIDES = re.compile(
+    r"(?i)\b(costs?|budgets?|unit economics|pricing|break[\s-]?even|afford|runway|burn(ing)?|capital|expenses?|"
+    r"how much|profits?|margins?|90[\s-]?day|roadmaps?|execution plans?)\b")
+#: DEF-CC-072: a question that already says what it wants.
+_SPECIFIC_ASK = re.compile(
+    r"(?i)(\?|\b(what (are|is) the|which|how (can|do|does|should|to|much|many)|steps to|write|draft|suggest|list|"
+    r"explain|compare|outline|structure)\b)")
+
+
 def _looks_like_a_request(text: str) -> bool:
     """A genuine ask with nothing we can act on yet — worth one relevant question."""
     stripped = (text or "").strip()
@@ -470,14 +480,19 @@ def analyze(text: str, *, answered_clarification: bool = False,
         or (kind in LOCAL_KINDS and b_context.requires_physical_locality)
     ):
         critical.append("location")
+    # DEF-CC-072 (SIGN-49): the budget is asked for only when money decides the answer (a cost, a budget, a 90-day
+    # plan). "hire" and any "plan" also count as a cost or a plan above, so a job post or an Instagram launch plan used
+    # to be met with "What budget are you working with?".
     if budget is None and any(
         d in detected for d in ("cost_model", "ninety_day_plan")
-    ):
+    ) and _BUDGET_DECIDES.search(text):
         critical.append("budget")
     # A real attempt at a task that names nothing we can act on. "Help me start a
     # business" deserves a question; "Hi" does not. The test is whether they are asking
-    # for something, not how many words they used.
-    elif not detected and _looks_like_a_request(text):
+    # for something, not how many words they used. DEF-CC-072: a question that already asks for something specific
+    # ("What are the steps to register a company?", "How can we sell curd in the city?") is answered, not met with a
+    # menu that does not fit it.
+    elif not detected and _looks_like_a_request(text) and not _SPECIFIC_ASK.search(text):
         critical.append("goal")
 
     questions = [q for q in candidates if q.id in critical][:CLARIFY_MAX_QUESTIONS]
