@@ -25,7 +25,9 @@ _OUT_RULES: list[tuple[str, re.Pattern[str]]] = [
         r"(?i)\b(weather|forecast|temperature today|stock price (today|now|live)|"
         r"share price (today|now|live)|news today|traffic now)\b")),
     ("trivia", re.compile(
-        r"(?i)\b(capital of|who is the (president|prime minister)|"
+        # DEF-CC-069: "working capital of", "paid-up capital of" are business words, not geography trivia.
+        r"(?i)\b((?<!working )(?<!share )(?<!paid-up )(?<!paid up )(?<!authorised )(?<!authorized )(?<!seed )"
+        r"(?<!venture )(?<!startup )capital of|who is the (president|prime minister)|"
         r"translate .{0,30} to (hindi|english|french))\b")),
     ("medical", re.compile(
         r"(?i)\b(prescrib|dosage|amoxicillin|paracetamol|diagnosis|diagnose|cure my|medical treatment|symptoms of)\b")),
@@ -41,6 +43,12 @@ _IN_KEYWORDS = {
     "hyderabad", "bengaluru", "bangalore", "mumbai", "delhi", "chennai", "pune",
     "raichur", "kochi", "jaipur", "indore", "surat", "coimbatore",
 }
+
+
+def domain_hits(text: str) -> list[str]:
+    """The startup-domain words in `text` (DEF-CC-069: used by the answer check, not by the question guard)."""
+    lowered = text.lower()
+    return sorted({kw for kw in _IN_KEYWORDS if kw in lowered})
 
 
 @dataclass

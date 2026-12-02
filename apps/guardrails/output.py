@@ -218,6 +218,10 @@ CONTRADICTION_READS_NORMALISED = True
 #: DEF-CC-026 (SIGN-49; rule 12 - lifts only): a sentence that combines facts from two passages is supported when every
 #: clause is (see verify). A module flag so the direction test can compare with the rule off.
 CLAUSE_SUPPORT = True
+#: DEF-CC-069 (SIGN-49; rule 12 - lifts only): an answer about building something is not held back as out of scope
+#: for one everyday word (see verify). A module flag so the direction test can compare with the rule off.
+ANSWER_SCOPE_DOMAIN_LIFT = True
+_LIFTABLE_SCOPE_CATEGORIES = frozenset({"live_sports", "entertainment", "academic", "live_data", "trivia"})
 CLAUSE_MIN_OVERLAP = 0.5
 _CLAUSE_BREAK = re.compile(r"(,(?!\d)|;|\s(?:and|but|while|whereas)\s)", re.IGNORECASE)   # captured: split keeps them
 _MAX_CLAUSES = 6
@@ -647,6 +651,14 @@ def verify(
     if scope_classifier is not None and answer:
         verdict = scope_classifier.classify(answer)
         scope_ok = verdict.in_scope
+        if not scope_ok and ANSWER_SCOPE_DOMAIN_LIFT and verdict.category in _LIFTABLE_SCOPE_CATEGORIES:
+            # DEF-CC-069 (SIGN-49; rule 12 - lifts only): one ordinary word anywhere in an ANSWER ("homework" in an
+            # edtech answer, "cricket club" in a sampling idea, "weather forecast" for delivery days) held the whole
+            # answer back as out of scope. An answer that is plainly about building something (2+ startup-domain
+            # words) is not out of scope for that. Medical stays blocking. The question-side guard is unchanged.
+            from apps.guardrails.scope import domain_hits
+            if len(domain_hits(answer)) >= 2:
+                scope_ok = True
         if not scope_ok:
             notes.append(f"The answer drifted outside the domain ({verdict.reason}).")
 
