@@ -1,6 +1,6 @@
 #Requires -Version 5.1
 <#
-    SALAAR — run everything, one command.
+    SALAAR - run everything, one command.
 
     This is the one you use every day. It applies migrations, runs the gate, then
     starts BOTH services: the interface in the background and the API in the
@@ -8,7 +8,7 @@
 
         .\run.ps1
 
-    First time on a machine? Run .\start.ps1 once instead — it creates the virtual
+    First time on a machine? Run .\start.ps1 once instead - it creates the virtual
     environment and the .env. After that, this is all you need.
 
     If you re-extract the zip, extract it OVER this folder (do not make a new one) so
@@ -37,10 +37,10 @@ if (Test-Path $activate) {
     & $activate
     Ok "environment ready"
 } elseif ($env:VIRTUAL_ENV) {
-    # An environment is already active — it may be from another folder. That works, but
+    # An environment is already active - it may be from another folder. That works, but
     # a local one is tidier, so say so without blocking.
     Ok "using the environment already active: $env:VIRTUAL_ENV"
-    Warn "this project has no .venv of its own — run .\start.bat once to create one"
+    Warn "this project has no .venv of its own - run .\start.bat once to create one"
 } else {
     Warn "No virtual environment here yet."
     Write-Host ""
@@ -66,8 +66,9 @@ if ($LASTEXITCODE -ne 0) { Warn "preflight failed - fix the checks above"; exit 
 # ---------------------------------------------------------------- the interface
 $web = $null
 if (-not $NoWeb) {
+    # UI-SERVE-01: never a stale or half-updated page (see scripts/serve_web.py)
     $web = Start-Process -FilePath "python" `
-        -ArgumentList "-m", "http.server", "$WebPort" `
+        -ArgumentList (Join-Path $root "scripts\serve_web.py"), "$WebPort" `
         -WorkingDirectory (Join-Path $root "frontend") `
         -PassThru -WindowStyle Hidden
     Ok "interface starting on http://localhost:$WebPort"

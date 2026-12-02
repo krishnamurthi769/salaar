@@ -11,4 +11,5 @@ cd "$root/frontend"
 port="${PORT:-3000}"
 printf '\nweb   http://localhost:%s\n' "$port"
 printf '      sign in or create an account, then try the Wall tab\n\n'
-python -m http.server "$port"
+# UI-SERVE-01: never a stale or half-updated page (see scripts/serve_web.py)
+python "$root/scripts/serve_web.py" "$port"

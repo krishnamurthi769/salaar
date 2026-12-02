@@ -1,6 +1,6 @@
 #Requires -Version 5.1
 <#
-    SALAAR — start the API.
+    SALAAR - start the API.
 
     One command, every time. It creates the virtual environment if it is missing,
     installs dependencies, writes a working .env on first run, applies migrations,

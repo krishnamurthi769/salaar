@@ -50,7 +50,7 @@ fi
 # ---------------------------------------------------------------- the interface
 web_pid=""
 if [ "${NO_WEB:-0}" != "1" ]; then
-  ( cd frontend && python -m http.server "$web_port" >/dev/null 2>&1 ) &
+  ( cd frontend && python ../scripts/serve_web.py "$web_port" >/dev/null 2>&1 ) &   # UI-SERVE-01
   web_pid=$!
   ok "interface starting on http://localhost:$web_port"
 fi
