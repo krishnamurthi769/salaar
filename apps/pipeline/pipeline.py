@@ -911,7 +911,21 @@ class ChatPipeline:
                 effective_directive = f"{effective_directive}\n\n{doc_ctx}".strip()
 
         structured_plan = None
-        if getattr(intent, "business_context", None) and intent.business_context.budget_inr:
+        # DEF-CC-079 (SIGN-49): the template launch plan (a fixed split by business type, a modelled 90-day cash flow and
+        # a modelled monthly burn) was laid over EVERY question that named an amount, as "AUTHORITATIVE ... you MUST
+        # reproduce", so a person's own prices and costs were overridden ("your fixed running costs are Rs 22,500, not
+        # Rs 70,000") and answers that kept them were held back. It is for launch-budget questions only: never when the
+        # person gave their own operating figures, which the specialists then work from.
+        from apps.pipeline.intent import own_operating_figures
+        own_figures = own_operating_figures(f"{intent.goal} {guard.sanitized_text}")
+        if own_figures:
+            logger.info("launch template not used", extra={"event": "launch_template_skipped", "reason": "own_figures"})
+            # DEF-CC-019 (SIGN-49): their own figures, computed in code, so the writer never does the arithmetic.
+            from apps.pipeline import unit_economics
+            computed = unit_economics.compute(self.router, f"{intent.goal}")
+            if computed:
+                effective_directive = f"{effective_directive}\n\n{unit_economics.directive(computed)}".strip()
+        if getattr(intent, "business_context", None) and intent.business_context.budget_inr and not own_figures:
             from apps.missions.engine import synthesize_business_launch_model
             structured_plan = synthesize_business_launch_model(intent.business_context, execution_id=exec_id)
             b_val = intent.business_context.budget_inr

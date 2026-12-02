@@ -290,6 +290,70 @@ def _parse_financial_amount(val, default: float = 0.0) -> float:
     raise ValueError(f"Cannot parse monetary value: '{val}'")
 
 
+def _unit_economics_calculator(args: dict, **_ignored) -> dict:
+    """DEF-CC-019 (SIGN-49): break-even and payback from a person's own unit figures, computed in Python.
+
+    Inputs: price_per_unit; variable_cost_per_unit OR contribution_margin_pct; monthly_fixed_costs; optional
+    setup_cost, expected_units_per_day or expected_units_per_month, days_per_month (default 30).
+    Payback is setup / monthly PROFIT (contribution minus fixed costs), never setup / revenue; at or below
+    break-even there is no payback, and the result says so.
+    """
+    def num(key):
+        value = args.get(key)
+        if value in (None, "", "null") or isinstance(value, bool):
+            return None
+        if isinstance(value, str):
+            value = value.replace("%", "").strip()      # "30%" is a margin of 30
+        try:
+            return float(_parse_financial_amount(value))
+        except (ValueError, TypeError) as exc:
+            raise ToolError("invalid_parameters", f"{key} is not a number: {value!r}") from exc
+
+    price, unit_cost, margin_pct = num("price_per_unit"), num("variable_cost_per_unit"), num("contribution_margin_pct")
+    fixed, setup = num("monthly_fixed_costs"), num("setup_cost")
+    per_day, per_month = num("expected_units_per_day"), num("expected_units_per_month")
+    days = num("days_per_month") or 30.0
+    if price is None or price <= 0 or fixed is None or fixed < 0:
+        raise ToolError("invalid_parameters", "Needs price_per_unit and monthly_fixed_costs.")
+    assumptions = [f"{days:g} selling days a month."]
+    if unit_cost is None and margin_pct is None:
+        # A service with no cost per sale named (a freelancer's website): the whole price counts towards fixed costs.
+        # Said out loud, never silent.
+        unit_cost = 0.0
+        assumptions.append("No cost per sale was given, so the whole price is counted towards fixed costs.")
+    if unit_cost is not None:
+        contribution = price - unit_cost
+    else:
+        contribution = price * margin_pct / 100.0
+        assumptions.append(f"Contribution is {margin_pct:g}% of the price.")
+    result: dict = {"price_per_unit": price, "contribution_per_unit": round(contribution, 2),
+                    "contribution_margin_pct": round(100.0 * contribution / price, 2),
+                    "monthly_fixed_costs": fixed, "days_per_month": days, "assumptions": assumptions}
+    if contribution <= 0:
+        result.update(breakeven_units_per_month=None, breakeven_units_per_day=None,
+                      message="Each unit loses money before fixed costs, so there is no break-even at this price.")
+        return result
+    be_month = fixed / contribution
+    result.update(breakeven_units_per_month=round(be_month, 1), breakeven_units_per_day=round(be_month / days, 1),
+                  breakeven_revenue_per_month=round(be_month * price, 2))
+    units = per_month if per_month is not None else (per_day * days if per_day is not None else None)
+    if units is not None:
+        profit = units * contribution - fixed
+        result.update(expected_units_per_month=round(units, 1), monthly_profit=round(profit, 2),
+                      above_breakeven=profit > 0)
+        if setup is not None:
+            result["setup_cost"] = setup
+            result["payback_months"] = round(setup / profit, 1) if profit > 0 else None
+            if profit <= 0:
+                result["message"] = "At this volume there is no monthly profit, so the setup cost is not earned back."
+    elif setup is not None:
+        result["setup_cost"] = setup
+        result["payback_months"] = None
+        result["message"] = ("Payback needs an expected volume: at break-even the monthly profit is zero, so the setup "
+                             "cost is earned back only from units sold above break-even.")
+    return result
+
+
 def _runway_calculator(args: dict, **_ignored) -> dict:
     """Calculates startup runway in months deterministically given cash, burn rate, and optional capex/projections."""
     assumptions = []
@@ -444,6 +508,14 @@ REGISTRY: dict[str, Tool] = {
         risk=Risk.READ_ONLY,
         execute=_runway_calculator,
         describe=lambda a: f"calculate runway for cash {a.get('cash_balance')} and burn {a.get('monthly_burn')}",
+    ),
+    "unit_economics_calculator": Tool(
+        name="unit_economics_calculator",
+        summary="Deterministically calculate break-even, profit and payback from price, unit cost and fixed costs.",
+        risk=Risk.READ_ONLY,
+        execute=_unit_economics_calculator,
+        describe=lambda a: f"calculate break-even for price {a.get('price_per_unit')} and fixed costs "
+                           f"{a.get('monthly_fixed_costs')}",
     ),
     "generate_deliverable": Tool(
         name="generate_deliverable", summary="Generate structured deliverables and reports.",

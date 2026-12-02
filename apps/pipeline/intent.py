@@ -146,6 +146,21 @@ _REQUEST = re.compile(
 _BUDGET_DECIDES = re.compile(
     r"(?i)\b(costs?|budgets?|unit economics|pricing|break[\s-]?even|afford|runway|burn(ing)?|capital|expenses?|"
     r"how much|profits?|margins?|90[\s-]?day|roadmaps?|execution plans?)\b")
+#: DEF-CC-079 (SIGN-49): the person's own operating figures - a price or cost per unit, or what they spend a month.
+#: When they are given, the answer is worked from them, and no template launch plan is laid over them.
+_OWN_FIGURES = re.compile(
+    r"(?i)(?:rs\.?|₹|inr)\s*[\d,]+(?:\.\d+)?\s*(?:lakh|k)?\s+(?:per|a|an|each)\s+(?!lakh|crore)[a-z0-9]"
+    r"|\bper\s+(?:cup|order|unit|pickup|item|plate|kg|kilo|litre|liter|piece|site|website|client|customer|hour|"
+    r"session|class|student|night|room|month)\b"
+    r"|\b(?:running|fixed|monthly|operating)\s+costs?\b|\bcosts?\s+me\b|\baverage\s+order\b|\border\s+value\b|\baov\b"
+    r"|\d+\s*%\s*(?:gross\s+)?margin\b|\bmargin\s+of\b|\b(?:i|we)\s+charge\b|\bsells?\b[^.]{0,30}?\bat\s+(?:rs|₹|inr)")
+
+
+def own_operating_figures(text: str) -> bool:
+    """DEF-CC-079: True when the person stated their own prices, unit costs or monthly costs."""
+    return bool(_OWN_FIGURES.search(text or ""))
+
+
 #: DEF-CC-072: a question that already says what it wants.
 _SPECIFIC_ASK = re.compile(
     r"(?i)(\?|\b(what (are|is) the|which|how (can|do|does|should|to|much|many)|steps to|write|draft|suggest|list|"
