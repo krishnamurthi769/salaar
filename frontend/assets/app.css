@@ -436,6 +436,21 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; border: 1
   .composer { margin-bottom: calc(8px + env(safe-area-inset-bottom)); }
 }
 
+/* UI-HEADER-01 (SIGN-49, owner 2026-12-02): between 901px and about 1,100px (a small laptop, a tablet held sideways,
+   the app's side pane) the seven links, the token meter, the theme button and Sign out do not fit on one row:
+   "Command Centre" wrapped onto two lines and Sign out was pushed off the screen (18px past the edge at 1024px). The
+   links move into the menu there too; only the header changes - the chat keeps its desktop layout. */
+.nav-top a { white-space: nowrap; }
+/* The same squeeze broke "Ask Salaar" and "New conversation" onto two lines each: titles and buttons keep one line,
+   and the buttons move under the title when the row is too narrow. */
+.chat-head h1, .chat-actions .btn { white-space: nowrap; }
+@media (max-width: 1100px) {
+  .nav-top { display: none; }
+  .nav-toggle { display: inline-flex; }
+  .top-act-signout { display: none; }   /* Sign out lives in the drawer, as on phones */
+  .chat-head { flex-wrap: wrap; row-gap: 8px; }
+}
+
 /* The narrowest phones: shorten the brand and meter so the header never overflows. */
 @media (max-width: 380px) {
   .brand .sep, .brand .sub { display: none; }

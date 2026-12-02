@@ -26,7 +26,11 @@ export function currentTheme() {
   let stored = null;
   try { stored = localStorage.getItem(THEME_KEY); } catch { /* private mode */ }
   if (stored === "light" || stored === "dark") return stored;
-  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  // UI-THEME-01 (SIGN-49, owner 2026-12-02 "the UI changed from before"): SALAAR's look is the warm cream light theme,
+  // so a first visit opens light whatever the computer's dark-mode setting. This was in the owner's working copy until
+  // it was set aside on 2026-12-01 (SIGN-48), after which the page followed the OS and opened dark. A choice made with
+  // the theme button is stored above and always respected.
+  return "light";
 }
 
 export function initTheme() {
