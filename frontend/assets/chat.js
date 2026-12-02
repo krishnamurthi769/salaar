@@ -2409,6 +2409,13 @@ async function openConversation(id) {
       }
     }
   }
+  // DEF-CC-068 (SIGN-49): a question with no saved reply (refused for lack of tokens, or the page was closed while it
+  // ran) is never left standing alone after a reload: say so plainly.
+  if (messages.length && messages[messages.length - 1].role === "user") {
+    const note = addMessage("assistant");
+    bubble(note).innerHTML = '<p class="muted unanswered-note">No answer was saved for this question. '
+      + "Ask it again to get one.</p>";
+  }
 
   placeRegenerate();
 
