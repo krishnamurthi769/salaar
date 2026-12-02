@@ -49,7 +49,17 @@ class CostDecision:
 class CostGuard:
     def __init__(self, *, global_daily_budget: int | None = None,
                  user_hourly_cap: int | None = None,
-                 anomaly_share: float | None = None) -> None:
+                 anomaly_share: float | None = None,
+                 anomaly_min_global: int | None = None,
+                 anomaly_min_users: int | None = None) -> None:
+        # DEF-CC-066: the floors under which a share is not a signal (see _check_anomaly).
+        self.anomaly_min_global = (
+            getattr(settings, "COST_ANOMALY_MIN_GLOBAL_TOKENS", 300_000) if anomaly_min_global is None
+            else anomaly_min_global
+        )
+        self.anomaly_min_users = (
+            getattr(settings, "COST_ANOMALY_MIN_USERS", 3) if anomaly_min_users is None else anomaly_min_users
+        )
         self.global_daily_budget = (
             settings.GLOBAL_DAILY_TOKEN_BUDGET if global_daily_budget is None else global_daily_budget
         )
@@ -83,11 +93,22 @@ class CostGuard:
         return CostDecision(True)
 
     def _check_anomaly(self, user, now) -> None:
-        """Shout, do not block: a false positive that stops a customer is worse."""
+        """Shout, do not block: a false positive that stops a customer is worse.
+
+        DEF-CC-066 (SIGN-49): a share of today's spend means something only on a real day of use. With a floor of
+        10,000 tokens (less than one answer) and a handful of people, nearly every answer logged an ERROR "spend
+        anomaly" and wrote an audit record (Phase C QA, 2026-12-01/02). The alarm now needs at least
+        COST_ANOMALY_MIN_GLOBAL_TOKENS spent today by at least COST_ANOMALY_MIN_USERS people.
+        """
         if not self.anomaly_share:
             return
-        global_today = _spent(since=now - timedelta(days=1))
-        if global_today < 10_000:
+        since = now - timedelta(days=1)
+        global_today = _spent(since=since)
+        if global_today < self.anomaly_min_global:
+            return
+        active = (TokenLedger.objects.filter(reason=USAGE, created_at__gte=since)
+                  .values("user").distinct().count())
+        if active < self.anomaly_min_users:
             return
         user_today = _spent(since=now - timedelta(days=1), user=user)
         share = user_today / global_today

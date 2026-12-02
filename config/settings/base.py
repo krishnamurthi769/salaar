@@ -428,6 +428,9 @@ OUTPUT_FAITHFULNESS_TARGET = env.float("OUTPUT_FAITHFULNESS_TARGET", default=0.6
 GLOBAL_DAILY_TOKEN_BUDGET = env.int("GLOBAL_DAILY_TOKEN_BUDGET", default=50_000_000)
 USER_HOURLY_TOKEN_CAP = env.int("USER_HOURLY_TOKEN_CAP", default=2_000_000)
 COST_ANOMALY_USER_SHARE = env.float("COST_ANOMALY_USER_SHARE", default=0.25)
+# DEF-CC-066 (SIGN-49): the share alarm needs a real day of use - this many tokens, by this many people.
+COST_ANOMALY_MIN_GLOBAL_TOKENS = env.int("COST_ANOMALY_MIN_GLOBAL_TOKENS", default=300_000)
+COST_ANOMALY_MIN_USERS = env.int("COST_ANOMALY_MIN_USERS", default=3)
 
 SLO_P95_LATENCY_MS = env.int("SLO_P95_LATENCY_MS", default=3000)
 SLO_ERROR_RATE = env.float("SLO_ERROR_RATE", default=0.005)

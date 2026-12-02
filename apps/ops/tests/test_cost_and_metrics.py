@@ -40,10 +40,50 @@ def test_a_spend_anomaly_is_recorded_but_does_not_block(user, usage_ledger):
     from apps.ops.models import AuditLog
 
     usage_ledger(user, 12_000)
+    # DEF-CC-066: the floors are set low here on purpose; this test is about "records, does not block".
     decision = CostGuard(global_daily_budget=10_000_000, user_hourly_cap=10_000_000,
-                         anomaly_share=0.25).check(user)
+                         anomaly_share=0.25, anomaly_min_global=10_000, anomaly_min_users=1).check(user)
     assert decision.allowed is True, "an anomaly is an alarm, not a block"
     assert AuditLog.objects.filter(action="spend_anomaly").exists()
+
+
+def _people(n):
+    from django.contrib.auth import get_user_model
+    return [get_user_model().objects.create_user(email=f"cost-{i}@example.com", password="x" * 12) for i in range(n)]
+
+
+@pytest.mark.django_db
+def test_one_ordinary_answer_on_a_quiet_day_is_not_an_anomaly(user, usage_ledger):
+    """DEF-CC-066: one answer (about 15,000 tokens) by one of two people used to log ERROR "spend anomaly"."""
+    from apps.ops.models import AuditLog
+
+    other = _people(1)[0]
+    usage_ledger(other, 3_000)
+    usage_ledger(user, 15_000)
+    CostGuard(anomaly_share=0.25).check(user)
+    assert not AuditLog.objects.filter(action="spend_anomaly").exists()
+
+
+@pytest.mark.django_db
+def test_on_a_real_day_one_person_spending_most_of_it_is_still_flagged(user, usage_ledger):
+    from apps.ops.models import AuditLog
+
+    for person in _people(4):
+        usage_ledger(person, 20_000)
+    usage_ledger(user, 300_000)
+    assert CostGuard(anomaly_share=0.25).check(user).allowed is True
+    assert AuditLog.objects.filter(action="spend_anomaly").exists()
+
+
+@pytest.mark.django_db
+def test_on_a_real_day_an_ordinary_share_is_not_flagged(user, usage_ledger):
+    from apps.ops.models import AuditLog
+
+    for person in _people(6):
+        usage_ledger(person, 60_000)
+    usage_ledger(user, 40_000)
+    CostGuard(anomaly_share=0.25).check(user)
+    assert not AuditLog.objects.filter(action="spend_anomaly").exists()
 
 
 def test_the_registry_renders_prometheus_text():
