@@ -103,7 +103,9 @@ export function renderAgentsRail(host, roster, activeNames = []) {
 }
 
 /** PLAIN-WORDS-01: what an agent is doing, in plain words. */
-const STATE_WORDS = { idle: "waiting", queued: "up next", running: "working", done: "done", failed: "stopped" };
+// DEF-CC-063 (SIGN-49): before any question every agent read "waiting", as if waiting on something. "idle", as on
+// the Wall.
+const STATE_WORDS = { idle: "idle", queued: "up next", running: "working", done: "done", failed: "stopped" };
 export function stateWord(status) {
   return STATE_WORDS[status] ?? String(status ?? "");
 }

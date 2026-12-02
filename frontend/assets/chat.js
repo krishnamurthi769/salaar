@@ -2280,7 +2280,9 @@ export async function send(text, assigned = [], depth = null, displayLabel = nul
       renderError(answer, error);
       setStatus("Could not finish");
     } else {
-      renderError(answer, { message: "The assistant is unreachable. Check the API and try again." });
+      // DEF-CC-064 (SIGN-49): "Check the API" means nothing to the person asking. Say what they can do.
+      renderError(answer, { message: "SALAAR could not be reached. Check your internet connection and try again.",
+                            retryable: true });
       setStatus("Offline");
     }
   } finally {
