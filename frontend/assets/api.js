@@ -20,10 +20,64 @@ export function newIdempotencyKey() {
 
 let accessToken = null;
 
-export function setToken(token) {
+/**
+ * DEF-CC-078 (SIGN-49): the access token lasts 30 minutes and the refresh token 14 days, but the page kept only the
+ * access token, so the first request after 30 minutes failed with "Your session has expired" - mid-question. The
+ * refresh token is now kept beside it (same place, same lifetime: this browser tab's session), and a 401 renews the
+ * pair once through /v1/auth/refresh and retries. Signing out, or a refresh the server refuses, clears both.
+ */
+export function setToken(token, refresh) {
   accessToken = token;
   if (token) sessionStorage.setItem("salaar.access", token);
   else sessionStorage.removeItem("salaar.access");
+  if (refresh) sessionStorage.setItem("salaar.refresh", refresh);
+  else if (!token) sessionStorage.removeItem("salaar.refresh");
+}
+
+function getRefreshToken() {
+  try { return sessionStorage.getItem("salaar.refresh"); } catch { return null; }
+}
+
+let refreshing = null;   // one renewal at a time: parallel 401s wait for the same one
+
+/** Renew the token pair. True when a new access token is in place. */
+async function renewSession() {
+  const refresh = getRefreshToken();
+  if (!refresh) return false;
+  if (!refreshing) {
+    refreshing = (async () => {
+      try {
+        const response = await fetch(`${cfg().apiBase}/v1/auth/refresh`, {
+          method: "POST",
+          headers: { Accept: "application/json", "Content-Type": "application/json" },
+          body: JSON.stringify({ refresh }),
+        });
+        if (!response.ok) return false;
+        const data = await response.json();
+        if (!data.access) return false;
+        setToken(data.access, data.refresh);
+        return true;
+      } catch {
+        return false;   // offline: the caller reports the original failure
+      } finally {
+        setTimeout(() => { refreshing = null; }, 0);
+      }
+    })();
+  }
+  return refreshing;
+}
+
+/**
+ * fetch with the signed-in person's token. On a 401 it renews the session once and retries with the new token; only
+ * when that fails is the session over. The retry is safe: a 401 means the server did nothing with the request.
+ */
+async function authedFetch(url, init = {}) {
+  const response = await fetch(url, init);
+  // Signing in or up answers 401 for a wrong password: that is never a reason to renew anything.
+  if (response.status !== 401 || !getRefreshToken() || String(url).includes("/v1/auth/")) return response;
+  if (!(await renewSession())) return response;
+  const retryHeaders = { ...(init.headers || {}), Authorization: `Bearer ${getToken()}` };
+  return fetch(url, { ...init, headers: retryHeaders });
 }
 
 export function getToken() {
@@ -55,7 +109,7 @@ function headers(extra = {}) {
 
 async function request(path, { method = "GET", body, raw = false } = {}) {
   const isForm = body instanceof FormData;
-  const response = await fetch(`${cfg().apiBase}${path}`, {
+  const response = await authedFetch(`${cfg().apiBase}${path}`, {
     method,
     headers: headers(isForm ? {} : body ? { "Content-Type": "application/json" } : {}),
     body: isForm ? body : body ? JSON.stringify(body) : undefined,
@@ -85,13 +139,13 @@ export async function signup(email, password, fullName = "") {
   const data = await request("/v1/auth/signup", {
     method: "POST", body: { email, password, full_name: fullName },
   });
-  setToken(data.access);
+  setToken(data.access, data.refresh);   // DEF-CC-078
   return data;
 }
 
 export async function login(email, password) {
   const data = await request("/v1/auth/login", { method: "POST", body: { email, password } });
-  setToken(data.access);
+  setToken(data.access, data.refresh);   // DEF-CC-078
   return data;
 }
 
@@ -157,7 +211,7 @@ export async function getReport(id) {
 
 /** The PDF itself, as a blob — the thing the founder takes to the bank. */
 export async function reportPdf(id) {
-  const response = await fetch(`${cfg().apiBase}/v1/reports/${id}/pdf`, {
+  const response = await authedFetch(`${cfg().apiBase}/v1/reports/${id}/pdf`, {
     headers: headers(),
   });
   if (!response.ok) {
@@ -205,7 +259,7 @@ export async function decideApproval(id, decision, reason = "") {
 }
 
 export async function missionDocument(id) {
-  const response = await fetch(`${cfg().apiBase}/v1/missions/${id}/document`, {
+  const response = await authedFetch(`${cfg().apiBase}/v1/missions/${id}/document`, {
     headers: headers(),
   });
   if (!response.ok) {
@@ -233,7 +287,7 @@ export async function uploadDocument({ file, text, title, collection = "general"
 
 /** The whole conversation as a PDF, Markdown, or JSON. */
 export async function exportConversation(id, { theme, language, title, format = "pdf" } = {}) {
-  const response = await fetch(`${cfg().apiBase}/v1/conversations/${id}/export`, {
+  const response = await authedFetch(`${cfg().apiBase}/v1/conversations/${id}/export`, {
     method: "POST",
     headers: headers({ "Content-Type": "application/json" }),
     body: JSON.stringify({ theme, language, title, format }),
@@ -313,7 +367,7 @@ export async function themes() {
 
 /** The answer as a PDF. Returns a Blob, ready to download. */
 export async function exportPdf({ markdown, title, language, theme }) {
-  const response = await fetch(`${cfg().apiBase}/v1/export/pdf`, {
+  const response = await authedFetch(`${cfg().apiBase}/v1/export/pdf`, {
     method: "POST",
     headers: headers({ "Content-Type": "application/json" }),
     body: JSON.stringify({ markdown, title, language, theme }),
@@ -405,7 +459,7 @@ export async function chatStream({ message, conversationId = null, agents = null
   // A stable key makes a retry of the SAME submission safe: the server replays the
   // first answer instead of running — and charging — a second time.
   const idemKey = idempotencyKey || newIdempotencyKey();
-  const response = await fetch(`${cfg().apiBase}/v1/chat`, {
+  const response = await authedFetch(`${cfg().apiBase}/v1/chat`, {
     method: "POST",
     headers: headers({ "Content-Type": "application/json", "Idempotency-Key": idemKey }),
     // `agents` is only sent when the user named one, so the planner stays in charge
