@@ -184,11 +184,17 @@ def test_scenario_05_multi_turn_reference_resolution_without_reupload(brand_post
     TokenService.ensure_signup_grant(user)
     conv = Conversation.objects.create(user=user, title="Multi-Turn Campaign")
 
-    # Turn 1: user uploads posters and asks for Instagram caption
+    # Turn 1: user uploads posters and asks for Instagram caption.
+    # DEF-CC-071 (SIGN-49): the posters now belong to turn 1's question. Before, they were never attached to a sent
+    # question, so Item 6 (SIGN-30 D2 a) rightly ignored them, and this test passed only because a fixed "Q3 2026
+    # Business Review" template with invented figures was handed back instead of slides from the images.
+    from apps.conversations.services import append_message
+    turn_one = append_message(conversation=conv, role="user", content="Write an Instagram caption for these posters")
     for poster in brand_posters:
         ConversationAttachment.objects.create(
             user=user,
             conversation=conv,
+            message=turn_one,
             file=poster,
             filename=poster.name,
             content_type="image/png",
@@ -205,6 +211,7 @@ def test_scenario_05_multi_turn_reference_resolution_without_reupload(brand_post
     deliv = event_dict["deliverable"]
     assert deliv["kind"] == "presentation"
     assert deliv["slide_count"] >= 3
+    assert "Business Review" not in deliv["title"]               # DEF-CC-071: built from the images, not a template
 
 
 @pytest.mark.django_db

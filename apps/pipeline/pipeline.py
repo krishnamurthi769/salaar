@@ -795,31 +795,30 @@ class ChatPipeline:
                         conversation_id=str(conversation.id) if conversation else None,
                         owner_id=str(owner.id) if owner else None,
                     )
-                elif "pitch" in guard.sanitized_text.lower():
-                    pptx_artifact = PresentationService.create_pitch_deck(
-                        "Starto India",
-                        "AI Workforce for Founders",
-                        conversation_id=str(conversation.id) if conversation else None,
-                        owner_id=str(owner.id) if owner else None,
+                else:
+                    # DEF-CC-071 (SIGN-49): with no pictures to build from, the only decks on offer were fixed
+                    # templates: SALAAR's own "Starto India" investor deck (for any request that said "pitch") or a
+                    # "Q3 2026 Business Review" with invented revenue and burn figures. Neither is about the person's
+                    # request, and its figures were never checked. No deck is attached; the answer itself gives the
+                    # slide-by-slide content. (A deck built from the person's own content is a recorded follow-up.)
+                    logger.info("deck not built", extra={"event": "deck_not_built", "reason": "no_grounded_content"})
+                if pptx_artifact is not None:
+                    yield ("lifecycle", {
+                        "stage": "PRESENTATION_GENERATION", "status": "completed",
+                        "message": f"Generated {pptx_artifact.slide_count}-slide deck ({pptx_artifact.filename})"
+                    })
+                    # Deliverable release is gated through Critic verification below
+                    agent_summary += (
+                        f"\n[PRESENTATION ARTIFACT STAGED]: {pptx_artifact.title}\n"
+                        f"Slide Count: {pptx_artifact.slide_count}\n"
+                        f"Download Link: {pptx_artifact.download_url}\n"
+                        f"Outline: {', '.join(pptx_artifact.outline)}\n"
                     )
                 else:
-                    pptx_artifact = PresentationService.create_business_review(
-                        "Startup Strategic Review",
-                        quarter="Q3 2026",
-                        conversation_id=str(conversation.id) if conversation else None,
-                        owner_id=str(owner.id) if owner else None,
-                    )
-                yield ("lifecycle", {
-                    "stage": "PRESENTATION_GENERATION", "status": "completed",
-                    "message": f"Generated {pptx_artifact.slide_count}-slide deck ({pptx_artifact.filename})"
-                })
-                # Deliverable release is gated through Critic verification below
-                agent_summary += (
-                    f"\n[PRESENTATION ARTIFACT STAGED]: {pptx_artifact.title}\n"
-                    f"Slide Count: {pptx_artifact.slide_count}\n"
-                    f"Download Link: {pptx_artifact.download_url}\n"
-                    f"Outline: {', '.join(pptx_artifact.outline)}\n"
-                )
+                    yield ("lifecycle", {
+                        "stage": "PRESENTATION_GENERATION", "status": "completed",
+                        "message": "Writing the slide-by-slide content in the answer",
+                    })
             except Exception as p_exc:
                 logger.error("Presentation generation error: %s", p_exc)
                 yield ("warning", {"code": "pptx_generation_failed", "message": f"Could not generate PowerPoint: {p_exc}"})
