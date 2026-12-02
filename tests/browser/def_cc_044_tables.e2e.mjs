@@ -5,8 +5,10 @@
 // The cases are the shapes found in the owner's saved answers (read-only replay, 2026-11-26: 28 of 99 blocks shown raw
 // on HEAD 7f94de3), rewritten with neutral figures:
 //   A    the tag, a description and the data on one line, as SALAAR's own prompt shows it ("```table  rows ... — {...}")
-//   A+B  the same, with broken data (a missing "[")
-//   B    a normal block whose data is broken
+//   A+B  the same, with a stray quote between rows - drawn since the owner allowed the narrow repair (2026-12-03,
+//        SIGN-49, DEF-CC-062), each figure beside its own item
+//   B    a normal block with a stray quote and an unbalanced bracket - drawn, likewise
+//   Bx   a row missing its "[" - still not drawn: it stays behind the note (the original T2 case)
 //   AA   two described blocks in a row: HEAD showed its internal placeholder ("\u0000BLOCK0\u0000steps ...") as text
 //   tail a normal block whose closing fence has text after it: HEAD showed its placeholder as text
 //   ok   a normal block, drawn on HEAD too
@@ -31,6 +33,7 @@ const CASES = {
   A_chart: `Shares:\n\n${F}chart   Market share — {"title":"Market share (est.)","series":[{"label":"Shop A","value":"35%"},{"label":"Shop B","value":"30%"}]}\n${F}\n\nThe field is thin.`,
   AB: `The money:\n\n${F}table   Budget allocation — {"title":"Budget","columns":["Category","Amount"],"rows":[["App","1,50,000"],"["Marketing","2,00,000"]]}\n${F}\n\nStart small.`,
   B: `Margin:\n\n${F}table\n{"title":"Gross margin","columns":["Item","Amount"],"rows":[["Average order","₹320"],"["Food cost","₹102"]}\n${F}\n\nThat is healthy.`,
+  Bx: `Budget:\n\n${F}table\n{"title":"Budget","columns":["Category","Amount"],"rows":[["App","1,50,000"],"Marketing","2,00,000"]]}\n${F}\n\nStart small.`,
   AA: `Figures and a plan.\n\n${F}cards    key figures at a glance — {"title":"Key figures","items":[{"label":"Budget","value":"₹1,00,000","note":"cash in hand"}]}\n${F}\n\n${F}steps    a plan over time        — {"title":"90-day plan","items":[{"when":"Days 1-30","what":"Find a kitchen","detail":"Shared space first."}]}\n${F}\n\nDo this next.`,
   tail: `Key figures:
 
@@ -102,6 +105,7 @@ async function read(name, answer) {
       content: a.textContent,                               // the words, before CSS capitals (figcaptions are upper-cased)
       html: a.innerHTML,
       tables: a.querySelectorAll("figure.viz table").length,
+      rows: [...a.querySelectorAll("figure.viz table tbody tr")].map((tr) => [...tr.cells].map((c) => c.textContent.trim())),
       drawn: a.querySelectorAll("figure.viz:not(.viz-undrawn)").length,
       notes: [...a.querySelectorAll(".viz-undrawn-note")].map((n) => n.textContent.trim()),
       closed: [...a.querySelectorAll("details.viz-undrawn-data")].every((d) => !d.open),
@@ -139,7 +143,17 @@ try {
       expect("A (chart)", seen.content.includes("Shop A"), "the chart's labels are missing");
     }
   }
-  for (const [key, label, figure] of [["AB", "A+B (description, broken data)", "2,00,000"], ["B", "B (broken data)", "₹102"]]) {
+  // DEF-CC-062 (owner decision 2026-12-03): the stray-quote slips are drawn, each figure beside its own item.
+  for (const [key, label, item, figure] of [["AB", "A+B (stray quote)", "Marketing", "2,00,000"],
+                                            ["B", "B (stray quote, bracket)", "Food cost", "₹102"]]) {
+    const seen = await read(key, CASES[key]);
+    if (noRaw(label, seen)) {
+      expect(label, seen.tables === 1 && seen.notes.length === 0,
+        `expected the table drawn, found ${seen.tables} tables / ${JSON.stringify(seen.notes)}`);
+      expect(label, seen.rows.some((r) => r[0] === item && r[1] === figure), `${figure} is not beside ${item}: ${JSON.stringify(seen.rows)}`);
+    }
+  }
+  for (const [key, label, figure] of [["Bx", "Bx (a row missing its [)", "2,00,000"]]) {
     const seen = await read(key, CASES[key]);
     if (noRaw(label, seen)) {
       expect(label, seen.notes.length === 1 && seen.notes[0] === "SALAAR wrote a table here that could not be drawn.",

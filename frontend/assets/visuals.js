@@ -284,14 +284,69 @@ export const VISUAL_RENDERERS = {
  * unknown — the caller then falls back to showing it as plain code, which is the safe
  * failure: a person sees the model's text rather than an empty gap.
  */
+/**
+ * DEF-CC-062 (SIGN-49): about 1 in 7 saved visual blocks (18 of 133) did not parse and showed "SALAAR wrote a table
+ * here that could not be drawn". Two slips account for most: a stray quote between table rows (`],"[` for `],[`),
+ * and brackets that do not balance (a missing final `}`, one `]` too many). This repairs exactly those - it only
+ * removes that one quote and adds or drops `]` / `}` outside strings, never touching a word or a figure - and the
+ * result is used only if it parses. Anything else (quotes inside text, a row missing its bracket) stays behind the
+ * note, as before.
+ */
+function balanceBrackets(text) {
+  const out = [];
+  const stack = [];
+  const opener = { "]": "[", "}": "{" };
+  const closer = { "[": "]", "{": "}" };
+  let inString = false;
+  let escaped = false;
+  for (const ch of text) {
+    if (inString) {
+      out.push(ch);
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') { inString = true; out.push(ch); continue; }
+    if (ch === "[" || ch === "{") { stack.push(ch); out.push(ch); continue; }
+    if (ch === "]" || ch === "}") {
+      if (!stack.length) continue;                                   // a closer for nothing: drop it
+      if (stack[stack.length - 1] === opener[ch]) { stack.pop(); out.push(ch); continue; }
+      if (stack.includes(opener[ch])) {                              // close what is still open first
+        while (stack.length && stack[stack.length - 1] !== opener[ch]) out.push(closer[stack.pop()]);
+        stack.pop(); out.push(ch); continue;
+      }
+      continue;
+    }
+    out.push(ch);
+  }
+  while (stack.length) out.push(closer[stack.pop()]);
+  return out.join("");
+}
+
+export function parseVisualSpec(body) {
+  if (typeof body === "object" && body !== null) return body;
+  const text = String(body ?? "");
+  try { return JSON.parse(text); } catch { /* try the narrow repairs below */ }
+  const unquoted = text.replace(/\]\s*,\s*"\s*\[/g, "],[");
+  for (const candidate of [unquoted, balanceBrackets(unquoted)]) {
+    try {
+      const spec = JSON.parse(candidate);
+      // A repaired table is drawn only when every row is as wide as its header: never a shifted or merged table.
+      // Owner decision 2026-12-03 (SIGN-49): narrow repair allowed, replacing "no repair" in
+      // CC_ACTIVITY_AND_TABLES_SPEC (SIGN-38), whose concern - a figure shown beside the wrong item - this guard keeps.
+      if (spec && Array.isArray(spec.rows)
+          && !spec.rows.every((row) => Array.isArray(row)
+            && (!Array.isArray(spec.columns) || row.length === spec.columns.length))) return null;
+      return spec;
+    } catch { /* next */ }
+  }
+  return null;
+}
+
 export function renderVisualBlock(kind, body) {
   let tag = String(kind || "").trim().toLowerCase();
-  let spec;
-  try {
-    spec = typeof body === "object" && body !== null ? body : JSON.parse(body);
-  } catch {
-    return null;
-  }
+  const spec = parseVisualSpec(body);    // DEF-CC-062
   if (!spec || typeof spec !== "object") return null;
 
   // Auto-detect visual kind if generic, missing, or labeled "json"
