@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from apps.agents.contracts import FINANCE_INPUT_SCHEMA, WORKER_SCHEMA
+from apps.guardrails.domain import SALAAR_TODAY
 from apps.llm.types import ChatMessage
 
 logger = logging.getLogger("salaar.agents")
@@ -56,6 +57,8 @@ class WorkerSpec:
             "not support a finding, omit the finding and say so in 'risks'. Never invent a "
             "figure, a source, or a date. Never claim to have run a tool: describe a figure "
             "as computed by a tool only when it appears in a tool-results block above.\n\n"
+            # DEF-CC-073 (SIGN-49): the same truth about SALAAR itself as the writer's prompt.
+            f"{SALAAR_TODAY}\n\n"
             # DEF-CC-001: the old rule ("If the goal falls outside it, return empty findings")
             # judged the founder's whole mixed request, so every specialist declined it.
             "Stay inside your job. Do the task you are given. Other specialists handle the "
