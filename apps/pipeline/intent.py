@@ -63,7 +63,7 @@ _DELIVERABLE_RULES: list[tuple[str, re.Pattern[str]]] = [
         r"(?i)\b(fund(s|ing|raise)?|raise|investors?|angels?|seeds?|pre-?seeds?|"
         r"term sheet|valuation)\b")),
     ("go_to_market", re.compile(
-        r"(?i)\b(marketings?|go[\s-]?to[\s-]?market|gtm|customer acquisitions?|"
+        r"(?i)\b(marketings?|go[\s-]?to[\s-]?market|gtm|customer acquisitions?|brand\s*names?|naming|taglines?|"
         r"acquire customers|growth channels?|positionings?|brandings?|launch campaigns?|"
         r"more (customers?|students?|clients?|sales)|"
         r"(find|get|win|acquire).{0,24}(customers?|students?|clients?)|"
@@ -73,10 +73,13 @@ _DELIVERABLE_RULES: list[tuple[str, re.Pattern[str]]] = [
         r"ts-?bpass|regulatory|statutory|labor\s*laws?|contracts?)\b")),
     ("operations", re.compile(
         r"(?i)\b(operations?|operational|workflows?|sop|equipments?|sourcing|"
-        r"suppliers?|vendors?|kitchen\s*setup|procurement)\b")),
+        r"suppliers?|vendors?|kitchen\s*setup|procurement|job\s*posts?|job\s*descriptions?|recruit(ing|ment)?)\b")),
     ("product_roadmap", re.compile(
         r"(?i)\b(products?|features?|mvp|tech\s*stack|user\s*journeys?|"
         r"wireframes?|specs?|product\s*roadmaps?)\b")),
+    # DEF-CC-075 (SIGN-49): a pitch deck had no specialist; it fell to the Research Agent, which declined it.
+    ("pitch_deck", re.compile(
+        r"(?i)\b(pitch(ing)?\s*decks?|investor\s*decks?|\d+[\s-]*slides?|slide[\s-]by[\s-]slide|presentations?)\b")),
 ]
 
 _BUDGET = re.compile(
@@ -332,7 +335,9 @@ def extract_deliverables(text: str) -> list[str]:
     found = [name for name, pattern in _DELIVERABLE_RULES if pattern.search(text)]
     # "I want to open a tea stall with 2 lakh" is a cost question without the word cost.
     # The budget is the tell, so it counts as one if not already a dedicated marketing or product ask.
-    if _BUDGET.search(text) and "cost_model" not in found:
+    # DEF-CC-075 (SIGN-49): the tell is a stated budget, not any number. "10-slide pitch deck", "5 brand names", "15
+    # hours a week" and "first 30 days" all made a question a cost question and sent it to the Finance Agent.
+    if parse_budget(text) is not None and "cost_model" not in found:
         if not any(d in found for d in ("go_to_market", "product_roadmap", "legal_compliance")):
             found.append("cost_model")
     return found

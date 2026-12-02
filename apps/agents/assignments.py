@@ -24,6 +24,7 @@ DELIVERABLE_AGENTS: dict[str, str] = {
     "legal_compliance": "legal",
     "operations": "operations",
     "product_roadmap": "product",
+    "pitch_deck": "strategy",          # DEF-CC-075
 }
 
 #: The instruction a worker receives for each deliverable it owns.
@@ -42,6 +43,8 @@ TASK_LINES: dict[str, str] = {
                          "needs, and when each is due."),
     "operations": "Set out the operations: suppliers, logistics, staffing and the processes needed to deliver.",
     "product_roadmap": "Lay out the product roadmap: the features in release order, with a success measure for each.",
+    "pitch_deck": ("Structure the pitch deck slide by slide: each slide's title and the one point it must make, "
+                   "using what the person has said about their own idea; mark what they still need to supply."),
 }
 
 FALLBACK_TASK = "Contribute what the {role} adds to the founder's request below."

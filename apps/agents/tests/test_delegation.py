@@ -96,6 +96,7 @@ def test_the_planner_selects_exactly_the_agents_it_did_before():
         "ninety_day_plan": "strategy", "funding_plan": "strategy",
         "go_to_market": "marketing", "legal_compliance": "legal",
         "operations": "operations", "product_roadmap": "product",
+        "pitch_deck": "strategy",          # DEF-CC-075 (SIGN-49): added; the ten above are unchanged
     }
 
 
