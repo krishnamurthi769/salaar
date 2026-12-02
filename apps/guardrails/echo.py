@@ -50,7 +50,8 @@ def instruction_text() -> str:
 
     placeholder = SimpleNamespace(title="", source="", source_date=None, stale=False, text="")
     system = context.build_messages(question="", evidence=[placeholder], agent_summary=" ")[0].content
-    return "\n\n".join([system, context.NO_EVIDENCE_NOTE, context.UNREADABLE_CONTEXT_NOTE])
+    # DEF-CC-070: the rules used when there are no sources are instructions too.
+    return "\n\n".join([system, context.NO_EVIDENCE_NOTE, context.UNREADABLE_CONTEXT_NOTE, context.NO_SOURCE_RULES])
 
 
 @lru_cache(maxsize=1)

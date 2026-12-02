@@ -70,6 +70,23 @@ GROUNDING_RULES = (
 )
 
 
+#: DEF-CC-070 (SIGN-49): with no sources, GROUNDING_RULES still said "cite the bracketed number" and "label each part:
+#: cited fact, estimate, or your reasoning", so answers with no sources at all carried "Cited fact: [1] ..." and
+#: "Cited: [1] - Starto India's market context notes ..." (measured 2026-12-02). These rules replace it then.
+NO_SOURCE_RULES = (
+    "How to answer - there are NO sources for this question:\n"
+    "- Never write a citation number such as [1], and never call anything cited, verified, or taken from a source, a "
+    "document, a report, a study, Starto India, SALAAR or a specialist. Nothing here has a source to cite.\n"
+    "- Answer from your own general knowledge. Having no sources is NOT a reason to refuse or to hedge into "
+    "uselessness. Where it helps the reader, call a figure an estimate or a point your reasoning - nothing more."
+)
+
+
+def grounding_rules(evidence: list[Evidence]) -> str:
+    """DEF-CC-070: the citing rules only when there is something to cite."""
+    return GROUNDING_RULES if evidence else NO_SOURCE_RULES
+
+
 def build_context_block(evidence: list[Evidence]) -> str:
     if not evidence:
         return NO_EVIDENCE_NOTE
@@ -129,7 +146,7 @@ def build_messages(*, question: str, evidence: list[Evidence],
     context = build_context_block(evidence) if (evidence or not unreadable) else UNREADABLE_CONTEXT_NOTE
     system = (
         f"{SYSTEM_PROMPT}\n\n"
-        f"{GROUNDING_RULES}\n\n"
+        f"{grounding_rules(evidence)}\n\n"
         f"--- COMPANY CONTEXT ---\n{context}"
     )
     if unreadable:
